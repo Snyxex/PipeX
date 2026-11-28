@@ -8,6 +8,35 @@ import { DataEngine, PACKR, ValidationPlugin, assertMessagePackFrameLimits } fro
 
 const collect = output => new Writable({ objectMode: true, write(value, _, cb) { output.push(value); cb(); } });
 
+test('binary and stream readers preserve data written with msgpackr 1.12.1', async () => {
+  // Captured with the previous lockfile and the PipeX writer options.
+  const manifest = Buffer.from('de0003a95f5f70697065785f7601a7706c7567696e7390a2747300', 'hex');
+  const data = Buffer.from(
+    'de0005a56974656d73d47300920102a77061747465726ed4780092a57069706578a26769'
+    + 'a56572726f72d4650093a9547970654572726f72a66c6567616379d40000a562797465'
+    + '73c705740403000700a26174d6ff6955b900',
+    'hex',
+  );
+  const expected = {
+    items: new Set([1, 2]),
+    pattern: /pipex/gi,
+    bytes: new Uint16Array([3, 7]),
+    at: new Date('2026-01-01T00:00:00Z'),
+  };
+  const assertLegacyValue = ({ error, ...value }) => {
+    assert.ok(error instanceof TypeError);
+    assert.equal(error.message, 'legacy');
+    assert.deepEqual(value, expected);
+  };
+  const engine = new DataEngine();
+  assertLegacyValue(engine.binary.unpack(data));
+  const output = [];
+  const bytes = Buffer.concat([manifest, data]);
+  await pipeline(Readable.from([...bytes].map(byte => Buffer.from([byte]))), engine.stream.unpack(), collect(output));
+  assert.equal(output.length, 1);
+  assertLegacyValue(output[0]);
+});
+
 test('contextual extensions occupy one complete logical frame', async () => {
   for (const value of [new Set(['x'.repeat(100)]), new Error('x'.repeat(100)), /xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/g]) {
     const frame = new Packr({ useRecords: false, moreTypes: true }).pack(value);
