@@ -4,7 +4,12 @@ Changes are documented here for users and downstream maintainers. Versioned rele
 
 ## Unreleased
 
+## 1.0.4
+
 - Updated runtime dependencies and the TypeScript, bundler, and npm toolchain. Added coverage for MessagePack data written by the previous version.
+
+## 1.0.3
+
 - Maintained Jenkins CI now validates current Node.js 22, 24, and 26 lines.
 - Release checks cover package tarballs, clean consumers, a dependency audit, and repository AI-skill validation.
 - Added open-source security, contribution, conduct, and release documentation.
