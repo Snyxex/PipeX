@@ -82,7 +82,7 @@ Native reads/writes run asynchronously with backpressure. Disposal waits for
 pending native I/O before closing handles, including error/cancellation paths.
 Native-binding or filesystem failures reject the file operation; there is no
 fallback to a path-only open. Binary and stream APIs do not load native bindings.
-Koffi 3.3.2 is pinned and its platform package must be included in installation.
+Koffi is pinned in package.json and its matching platform package must be included in installation.
 
 The implementation follows the documented [NtCreateFile RootDirectory contract](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile),
 [Windows rename information](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_rename_info),

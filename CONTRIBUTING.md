@@ -4,7 +4,9 @@ PipeX is a Node.js 22+ TypeScript data-transformation library. Contributions to 
 
 ## Development setup
 
-Prerequisites: Node.js **22, 24 or 26**, npm and Git. Clone the repository, then run:
+For development use npm 12, Git and Node.js **22.22.2+**, **24.15.0+** or **26+** on the corresponding release line. These versions satisfy both npm and the source build toolchain. With npm 12, a Git dependency install requires `--allow-git=root` for a trusted, directly specified Git ref.
+
+Clone the repository, then run the following commands.
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund

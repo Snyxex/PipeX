@@ -58,7 +58,7 @@ function installToolingAndPackage(directory, packageSpec, { runScripts = false }
     '--no-fund',
     '--package-lock=false',
   ];
-  if (runScripts) args.push('--foreground-scripts');
+  if (runScripts) args.push('--allow-git=root', '--foreground-scripts');
   else args.push('--ignore-scripts');
   args.push(packageSpec, `typescript@${typescriptVersion}`, `@types/node@${nodeTypesVersion}`);
   npm(args, directory);

@@ -32,6 +32,7 @@ try {
     '--no-audit',
     '--no-fund',
     '--package-lock=false',
+    '--allow-git=root',
     '--foreground-scripts',
     '--cache',
     resolve('.npm'),
