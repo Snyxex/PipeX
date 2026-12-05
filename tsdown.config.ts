@@ -3,6 +3,7 @@ import { defineConfig } from 'tsdown';
 export default defineConfig({
   entry: {
     index: './src/index.ts',
+    cli: './src/entries/cli.ts',
     compression: './src/entries/compression.ts',
     encryption: './src/entries/encryption.ts',
     hashing: './src/entries/hashing.ts',

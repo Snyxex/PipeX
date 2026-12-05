@@ -3,6 +3,7 @@
   "version": "1.1.0",
   "description": "Composable compression, authenticated encryption, and HMAC transformation pipelines for Node.js buffers, files, and streams.",
   "main": "./dist/index.cjs",
+  "bin": { "pipex": "./dist/cli.mjs" },
   "types": "./dist/index.d.mts",
   "type": "module",
   "sideEffects": [

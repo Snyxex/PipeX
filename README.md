@@ -59,6 +59,8 @@ console.log(await engine.binary.undo<string>(result));
 
 Choose `gzip`, `brotli`, `zstd`, or `none`. Use `supportsZstdCompression()` before enabling Zstandard for a deployment. Zstandard requires Node.js 24.22+ on the 24 line or 26.10+ on the 26 line.
 
+For data with shared patterns, supply a Zstandard `dictionary` as a Buffer of up to 1 MiB. Keep the dictionary version with application metadata and supply the matching bytes when decompressing.
+
 ### Encryption
 
 ```ts
@@ -146,6 +148,18 @@ await engine.file.reverse('./data/source.px', './data/restored.bin', './data');
 Output is staged and atomically replaced. Paths are restricted to `allowedRoot`; create the parent directories first.
 
 Use `await engine.file.verify(inputPath, allowedRoot)` to authenticate an encrypted file through the complete reverse pipeline and discard the recovered bytes. File operations accept an optional `onProgress` callback with bytes read, elapsed time, and the fraction read when the input size is known. Await the operation to confirm success.
+
+The `pipex` command accepts a trusted JavaScript module that exports a configured `source` engine. Re-encryption and migration also use a `destination` engine. For batch migration, export `entries` as an array of `{ input, output }` objects. Paths are relative to the working directory unless absolute.
+
+```sh
+pipex verify --config ./pipex.mjs --root ./data ./data/archive.px
+pipex reencrypt --config ./pipex.mjs --root ./data ./data/archive.px ./data/upgraded.px
+pipex migrate --config ./pipex.mjs --root ./data --dry-run
+```
+
+Run `pipex migrate` with the same configuration to execute the plan. The dry run authenticates each input, checks target paths, and checks both pipeline configurations. Each command reports JSON on stdout and exits nonzero on failure. Submit pending entries again to resume. Successful outputs are committed individually. The same batch operation is available to applications as `migrateFiles(source, destination, entries, allowedRoot, { dryRun })`.
+
+`signFile(input, privateKey, allowedRoot)` and `verifyFileSignature(input, signature, publicKey, allowedRoot)` create and check detached RSA-PSS signatures over the exact bytes on disk using Node.js RSA key objects and SHA-256. Store the returned signature alongside the file and verify it using a trusted public key.
 
 Use `sourceEngine.file.reencrypt(input, output, destinationEngine, allowedRoot, { signal })` to migrate an encrypted file to a new key or suite. Configure the source engine for decryption and the destination engine for encryption. PipeX streams decrypted bytes between the pipelines in memory and commits the new encrypted file when both finish. Use distinct source and destination paths. See the [rolling upgrade guide](docs/encryption-v4-migration.md#rolling-out-post-quantum-encryption).
 

@@ -2,6 +2,9 @@
 export * from './core/core.js';
 import { DataEngine } from './core/dataEngine.js';
 export { DataEngine };
+export { migrateFiles } from './core/fileMigration.js';
+export type { FileMigrationEntry, FileMigrationOptions, FileMigrationResult } from './core/fileMigration.js';
+export { signFile, verifyFileSignature } from './core/fileSignatures.js';
 export type { PluginConstructor } from './core/dataEngine.js';
 export type {
   ProcessorPlugin,

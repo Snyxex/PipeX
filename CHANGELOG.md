@@ -6,6 +6,8 @@ Changes are documented here for users and downstream maintainers. Versioned rele
 
 ## 1.1.0
 
+- Added the verification and migration CLI, batch migration dry runs, detached RSA-PSS file signatures, and Zstandard dictionaries.
+
 - Added encrypted file verification, input progress callbacks for file operations, and a resolver for application-managed key versions.
 
 - Added recipient-key encryption for binary data, streams, and files using either ML-KEM-768 or the X-Wing hybrid suite on supported Node.js runtimes.

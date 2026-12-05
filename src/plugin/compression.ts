@@ -14,7 +14,11 @@ export interface GzipCompressionOptions { readonly type: 'gzip'; readonly level?
 /** Brotli quality is validated at runtime to be within 0–11. */
 export interface BrotliCompressionOptions { readonly type: 'brotli'; readonly level?: number; }
 /** Zstandard level is validated at runtime to be within 1–22. */
-export interface ZstdCompressionOptions { readonly type: 'zstd'; readonly level?: number; }
+export interface ZstdCompressionOptions {
+  readonly type: 'zstd';
+  readonly level?: number;
+  readonly dictionary?: Buffer;
+}
 /** Pass-through compression never accepts a level option. */
 export interface NoCompressionOptions { readonly type: 'none'; readonly level?: never; }
 /** Algorithm-discriminated compression configuration. */
@@ -66,17 +70,17 @@ function zstdCompressionParams(level = 3) {
   };
 }
 
-function zstdDecompressionOptions(maxOutputLength: number): zlib.ZstdOptions {
-  return { maxOutputLength, params: { [zlibConstants.ZSTD_d_windowLogMax]: ZSTD_WINDOW_LOG } };
+function zstdDecompressionOptions(maxOutputLength: number, dictionary?: Buffer): zlib.ZstdOptions {
+  return { maxOutputLength, dictionary, params: { [zlibConstants.ZSTD_d_windowLogMax]: ZSTD_WINDOW_LOG } };
 }
 
-function createDecompressor(type: CompressionType, maxOutputBytes: number): Transform {
+function createDecompressor(type: CompressionType, maxOutputBytes: number, dictionary?: Buffer): Transform {
   switch (type) {
     case 'gzip': return createGunzip();
     case 'brotli': return createBrotliDecompress();
     case 'zstd':
       assertZstdSupport('decompress');
-      return zlib.createZstdDecompress(zstdDecompressionOptions(maxOutputBytes));
+      return zlib.createZstdDecompress(zstdDecompressionOptions(maxOutputBytes, dictionary));
     case 'none': return new PassThrough();
   }
 }
@@ -88,11 +92,18 @@ function createDecompressor(type: CompressionType, maxOutputBytes: number): Tran
 export class CompressionPlugin extends BasePlugin {
   public readonly name = 'compression';
   public readonly version = '3.0.0';
+  readonly #dictionary?: Buffer;
 
   constructor(protected override options: CompressionOptions) {
     super(options);
     if (!Object.hasOwn(TYPE_BYTE_MAP, options.type)) throw new UnsupportedAlgorithmError({ transformName: 'compression', stage: 'configuration' });
     if (options.type === 'zstd') assertZstdSupport('configuration');
+    if (options.type === 'zstd' && options.dictionary !== undefined) {
+      if (!Buffer.isBuffer(options.dictionary) || options.dictionary.length === 0 || options.dictionary.length > 1024 * 1024) {
+        throw new CompressionError({ transformName: 'compression', stage: 'configuration' });
+      }
+      this.#dictionary = Buffer.from(options.dictionary);
+    }
     if (options.level !== undefined && !Number.isInteger(options.level)) {
       throw new CompressionError({ transformName: 'compression' });
     }
@@ -135,6 +146,7 @@ export class CompressionPlugin extends BasePlugin {
       assertZstdSupport('configuration');
       compressed = await zstdCompressAsync!(data, {
         params: zstdCompressionParams(level),
+        dictionary: this.#dictionary,
         pledgedSrcSize: data.length,
         maxOutputLength: maxOutputBytes - header.length,
       });
@@ -165,7 +177,7 @@ export class CompressionPlugin extends BasePlugin {
     }
     if (type === 'zstd') {
       assertZstdSupport('decompress');
-      return zstdDecompressAsync!(payload, zstdDecompressionOptions(maxOutputBytes));
+      return zstdDecompressAsync!(payload, zstdDecompressionOptions(maxOutputBytes, this.#dictionary));
     }
     if (type !== 'none') throw new UnsupportedAlgorithmError({ transformName: 'compression', stage: 'configuration' });
     if (payload.length > maxOutputBytes) throw new CompressionError({ transformName: 'compression', stage: 'output' });
@@ -184,7 +196,7 @@ export class CompressionPlugin extends BasePlugin {
         case 'brotli': compressor = createBrotliCompress({ params: { [zlibConstants.BROTLI_PARAM_QUALITY]: level ?? 11 } }); break;
         case 'zstd':
           assertZstdSupport('configuration');
-          compressor = zlib.createZstdCompress({ params: zstdCompressionParams(level) });
+          compressor = zlib.createZstdCompress({ params: zstdCompressionParams(level), dictionary: this.#dictionary });
           break;
         case 'none': compressor = new PassThrough(); break;
       }
@@ -211,6 +223,7 @@ export class CompressionPlugin extends BasePlugin {
     }
 
     const input = new PassThrough();
+    const dictionary = this.#dictionary;
     const decoded = Readable.from((async function* () {
       const iterator = input[Symbol.asyncIterator]();
       let first: Buffer | undefined;
@@ -229,7 +242,7 @@ export class CompressionPlugin extends BasePlugin {
 
       const detectedType = ID_TO_TYPE[first.readUInt8(0)];
       if (!detectedType) throw new UnsupportedAlgorithmError({ transformName: 'compression', stage: 'decompress' });
-      const decompressor = createDecompressor(detectedType, maxOutputBytes);
+      const decompressor = createDecompressor(detectedType, maxOutputBytes, dictionary);
 
       async function* payload(): AsyncGenerator<Buffer> {
         const remainder = first!.subarray(1);
