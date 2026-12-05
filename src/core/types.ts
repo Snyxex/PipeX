@@ -48,6 +48,17 @@ export interface OperationOptions {
   timeoutMs?: number;
 }
 
+export interface FileProgress {
+  readonly bytesRead: number;
+  readonly elapsedMs: number;
+  readonly totalBytes?: number;
+  readonly fraction?: number;
+}
+
+export interface FileOperationOptions extends OperationOptions {
+  readonly onProgress?: (progress: FileProgress) => void;
+}
+
 export interface PipelinePreflightOptions {
   readonly target: 'binary' | 'stream' | 'file';
   readonly reverse?: boolean;

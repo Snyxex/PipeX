@@ -11,6 +11,8 @@ export type {
   EngineEvents,
   EngineLimits,
   OperationOptions,
+  FileOperationOptions,
+  FileProgress,
   PipelinePreflightOptions,
   PipelinePreflightIssue,
   PipelinePreflightResult,
@@ -81,6 +83,8 @@ export type { EncryptionOptions, EncryptionAlgorithm } from './plugin/encryption
 export type { PostQuantumEncryptionAlgorithm, PostQuantumEncryptionOptions } from './plugin/postQuantumEncryption.js';
 export { supportsPostQuantumEncryption } from './plugin/postQuantumEncryption.js';
 export { inspectEncryptionEnvelope } from './plugin/encryptionEnvelope.js';
+export { resolveEncryptionPlugin } from './plugin/encryptionKeyResolver.js';
+export type { EncryptionKeyResolver } from './plugin/encryptionKeyResolver.js';
 export type { EncryptionEnvelopeInfo } from './plugin/encryptionEnvelope.js';
 export type { CompressionOptions, CompressionType } from './plugin/compression.js';
 export type { ZstdCompressionOptions } from './plugin/compression.js';

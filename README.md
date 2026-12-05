@@ -145,6 +145,8 @@ await engine.file.reverse('./data/source.px', './data/restored.bin', './data');
 
 Output is staged and atomically replaced. Paths are restricted to `allowedRoot`; create the parent directories first.
 
+Use `await engine.file.verify(inputPath, allowedRoot)` to authenticate an encrypted file through the complete reverse pipeline and discard the recovered bytes. File operations accept an optional `onProgress` callback with bytes read, elapsed time, and the fraction read when the input size is known. Await the operation to confirm success.
+
 Use `sourceEngine.file.reencrypt(input, output, destinationEngine, allowedRoot, { signal })` to migrate an encrypted file to a new key or suite. Configure the source engine for decryption and the destination engine for encryption. PipeX streams decrypted bytes between the pipelines in memory and commits the new encrypted file when both finish. Use distinct source and destination paths. See the [rolling upgrade guide](docs/encryption-v4-migration.md#rolling-out-post-quantum-encryption).
 
 ### Streams

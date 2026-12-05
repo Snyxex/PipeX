@@ -39,6 +39,7 @@ for (const algorithm of ['classic', 'ML-KEM-768', 'MLKEM768-X25519']) {
     await older.file.process(join(root, 'plain'), join(root, 'original'), root);
     const original = await readFile(join(root, 'original'));
     await older.file.reencrypt(join(root, 'original'), join(root, 'updated'), writer, root);
+    await reader.file.verify(join(root, 'updated'), root);
     await reader.file.reverse(join(root, 'updated'), join(root, 'restored'), root);
     assert.deepEqual(await readFile(join(root, 'restored')), plaintext);
     assert.deepEqual(await readFile(join(root, 'original')), original);

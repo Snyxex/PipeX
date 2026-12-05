@@ -61,6 +61,10 @@ engine.binary.unpackWithManifest<T = unknown>(input: Buffer): {
 
 ## File controller
 
+`engine.file.verify(inputPath, allowedRoot?, options?)` runs the full reverse pipeline with a discard sink. It requires a built-in classic or post-quantum encryption plugin and native streaming for every step. It resolves after decryption, the final authentication check, and auditing succeed. Input path protection and operation limits apply.
+
+File operations take `FileOperationOptions`, which extends `OperationOptions` with `onProgress?: (progress: FileProgress) => void`. The callback receives cumulative `bytesRead`, `elapsedMs`, and, when available, `totalBytes` and `fraction` (0–1) based on the input size at open. The fraction measures input consumption. Await the operation to confirm authentication or output commit.
+
 ```ts
 engine.file.process(inputPath: string, outputPath: string, allowedRoot?: string, options?: OperationOptions): Promise<void>;
 engine.file.reverse(inputPath: string, outputPath: string, allowedRoot?: string, options?: OperationOptions): Promise<void>;
@@ -225,6 +229,17 @@ Also exported: `BenchmarkPlugin`, `ValidationPlugin`, `Plugins`, and plugin opti
 Supply at least one key. Node.js added native ML-KEM in 24.7 and the hybrid suites in 24.22 and 26.10 on their respective release lines. The plugin checks runtime availability when constructed. Reverse checks the configured suite before decapsulation. The plugin uses the same wire format across binary and streaming operations.
 
 ### Encryption diagnostics
+
+`resolveEncryptionPlugin(keyVersion, resolver, signal?)` is available from the package root and the encryption entry point. The resolver receives the application-owned key version and optional signal. Return a configured `EncryptionPlugin`, `PostQuantumEncryptionPlugin`, or `KmsEncryptionPlugin`, or return `undefined` for an unknown version. The helper also accepts asynchronous resolvers. Register the returned plugin with the engine in its normal pipeline position. Select the key version from trusted metadata such as a database record. This lookup works with existing ciphertext formats.
+
+```ts
+const plugin = await resolveEncryptionPlugin(record.keyVersion, id => configuredPlugins.get(id), signal);
+const reader = new DataEngine().use(plugin);
+await reader.file.verify(record.encryptedPath, allowedRoot, {
+  signal,
+  onProgress: ({ bytesRead, totalBytes }) => showProgress(bytesRead, totalBytes),
+});
+```
 
 The package root and `@snyxex/pipex/encryption` export the following functions.
 
