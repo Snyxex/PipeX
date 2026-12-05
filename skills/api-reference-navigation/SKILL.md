@@ -29,6 +29,10 @@ Use this skill whenever an AI agent needs to answer how PipeX works or write Pip
 - `DataEngine.registerPlugin(name, Class)` registers config-driven plugins.
 - `engine.pluginCapabilities` and `engine.pipeline` expose immutable views.
 
+## PipeX 1.1 usage
+
+Look up `engine.preflight()`, `engine.file.verify()`, `engine.file.reencrypt()`, and `FileOperationOptions` in the [API reference](../../docs/api.md). Read the root exports for `migrateFiles`, `signFile`, `verifyFileSignature`, `resolveEncryptionPlugin`, and algorithm support checks. The [README](../../README.md#files) documents CLI entry points.
+
 ## Method
 1. Check the checked-out commit and installed version; do not assume `main` matches the consumer.
 2. Read `src/index.ts` and the controller method signature before providing a code sample.
