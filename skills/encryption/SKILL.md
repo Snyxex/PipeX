@@ -17,5 +17,7 @@ The plugin also accepts `ML-KEM-512` and `ML-KEM-1024`. Choose the same suite on
 
 Call `signFile(input, privateKey, allowedRoot)` and `verifyFileSignature(input, signature, publicKey, allowedRoot)` with ML-DSA or SLH-DSA key objects for post-quantum file signatures. RSA key objects preserve RSA-PSS compatibility. Retrieve the verifier key from a trusted source. See [file signatures](../../docs/security.md#file-signatures).
 
+Set `requirePostQuantum: true` in the engine security options for payloads and pass `{ requirePostQuantum: true }` separately to signature operations when required. Put the built-in PQ encryption plugin last in the forward pipeline. Test that a classic packet or RSA key is rejected in its respective strict mode.
+
 ## Verification
 Inspect the checked-out source and relevant tests before proposing code. Prefer the public API, document assumptions, and do not claim tests passed unless executed.

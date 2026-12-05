@@ -42,13 +42,47 @@ For ML-DSA and SLH-DSA, PipeX streams the exact file bytes through SHA-512 and s
 
 Set `requirePostQuantum: true` in `DataEngine.fromConfig()` or in the second argument to `new DataEngine(limits, securityOptions)`. Place the built-in post-quantum plugin last in the forward pipeline so the result uses the authenticated PXKQ envelope. The policy rejects classic encryption plugins and the existing KMS plugin, serialization-only calls, and failure sinks that could receive plaintext. Normal limits, cancellation, and trusted plugin configuration still apply. Use a separately configured legacy reader to migrate saved data to a required-PQ destination engine.
 
+```ts
+import { DataEngine, PostQuantumEncryptionPlugin } from '@snyxex/pipex';
+
+const algorithm = 'ML-KEM-768';
+const sender = new DataEngine({}, { requirePostQuantum: true })
+  .use(new PostQuantumEncryptionPlugin({ algorithm, publicKey }));
+const recipient = new DataEngine({}, { requirePostQuantum: true })
+  .use(new PostQuantumEncryptionPlugin({ algorithm, privateKey }));
+
+const packet = await sender.binary.run(Buffer.from('confidential'));
+const restored = await recipient.binary.undo(packet, { expectedType: 'buffer' });
+```
+
+In this example, `publicKey` and `privateKey` are the provisioned recipient's WebCrypto keys. Each endpoint receives only the key it needs. Choose `MLKEM768-X25519` on both endpoints for hybrid encapsulation.
+
 Pass `{ requirePostQuantum: true, signal }` as the last argument to `signFile()` and `verifyFileSignature()` to require an ML-DSA or SLH-DSA key. Choose the expected key through trusted configuration.
+
+```ts
+import { signFile, verifyFileSignature } from '@snyxex/pipex';
+
+const policy = { requirePostQuantum: true };
+const signature = await signFile(inputPath, signingKey, allowedRoot, policy);
+const valid = await verifyFileSignature(inputPath, signature, verificationKey, allowedRoot, policy);
+```
 
 ### Transport
 
 Apply transport policy in the TLS, QUIC, or SSH implementation at every connection boundary, including proxy-to-origin links. For hybrid TLS 1.3, select a permitted group from [RFC 10024](https://www.rfc-editor.org/info/rfc10024/) and configure both endpoints to reject connections that cannot negotiate an approved group. Test against a compatible peer and a classical-only peer. Check certificate and peer authentication requirements separately from key establishment. PipeX stream operations apply the payload policy to bytes regardless of the connection carrying them.
 
 For Node TLS, spread `postQuantumTlsOptions()` last into the options passed to `tls.createServer()` and `tls.connect()`. It requires TLS 1.3 and the hybrid `X25519MLKEM768` group, and throws during setup if the runtime cannot configure that group. Set `requirePostQuantumAuthentication: true` in the helper to require ML-DSA handshake signatures. Supply a compatible certificate and private key on endpoints that authenticate with a certificate. Use hostname verification and a trust store appropriate for your certificate chain. For mutual TLS, configure server-side `requestCert: true` and `rejectUnauthorized: true` and install the client trust anchors. A policy for certificate chain signatures, plus non-Node termination points, QUIC, and SSH, needs separate configuration.
+
+```ts
+import { connect, createServer } from 'node:tls';
+import { postQuantumTlsOptions } from '@snyxex/pipex';
+
+const policy = postQuantumTlsOptions({ requirePostQuantumAuthentication: true });
+const server = createServer({ cert: serverCertificate, key: serverKey, ...policy }, handleConnection);
+const client = connect({ host, port, servername: host, ca: trustedCertificates, ...policy });
+```
+
+The policy applies where the connection terminates. Configure the same requirements on a proxy and its origin connection if both hops must meet them.
 
 ## Associated data
 

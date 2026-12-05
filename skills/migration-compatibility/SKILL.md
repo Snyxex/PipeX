@@ -15,5 +15,7 @@ Use `resolveEncryptionPlugin(record.keyVersion, resolver, signal)` to select a c
 
 Use `migrateFiles(source, destination, entries, allowedRoot, { dryRun: true })` with `{ input, output }` entries. The dry run checks pipeline capabilities and target paths and authenticates inputs. Each actual migration commits separately. Retain the report and resubmit pending entries to resume. Keep classic writers configured for older peers and enable each PQ suite for peers provisioned for it. See the [migration guide](../../docs/encryption-v4-migration.md).
 
+During migration, use the original reader with its classic or historical settings. Apply `requirePostQuantum: true` to the destination engine with the built-in PQ encryption plugin last. Enable the policy on reader endpoints after their data and keys have migrated.
+
 ## Verification
 Inspect the checked-out source and relevant tests before proposing code. Prefer the public API, document assumptions, and do not claim tests passed unless executed.

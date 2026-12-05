@@ -2,6 +2,8 @@
 
 These are repository-local, versioned instructions for coding assistants using PipeX. They are not executable and do not automatically become part of the npm package (the npm tarball includes runtime output and selected public documentation, not repository-local skills).
 
+For PipeX 1.1.1 deployments that require post-quantum protection, read the [encryption skill](encryption/SKILL.md) for payloads and signatures, [transport integration](transport-integration/SKILL.md) for Node TLS, and [migration compatibility](migration-compatibility/SKILL.md) when converting existing records.
+
 ## Skill catalog
 
 ### Start & API

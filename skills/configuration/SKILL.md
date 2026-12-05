@@ -13,5 +13,7 @@ Use await DataEngine.fromConfig({ limits, logger, auditLogger, plugins:[{name:'c
 
 The built-in `post-quantum-encryption` registration accepts programmatic options including WebCrypto keys. Use `engine.preflight({ target, reverse, requireNativeStreaming })` to validate declared pipeline capabilities before running an operation.
 
+Require post-quantum payloads with `DataEngine.fromConfig({ requirePostQuantum: true, plugins })` or `new DataEngine(limits, { requirePostQuantum: true })`. Configure the built-in PQ plugin last. Keep serialization-only operations and failure sinks on separate compatible engines where needed.
+
 ## Verification
 Inspect the checked-out source and relevant tests before proposing code. Prefer the public API, document assumptions, and do not claim tests passed unless executed.

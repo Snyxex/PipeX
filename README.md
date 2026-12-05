@@ -223,6 +223,10 @@ Classic, recipient-key, and KMS encryption accept optional `associatedData`, suc
 
 Use `supportsPostQuantumEncryption(algorithm)` to check the selected mode at startup. Use `inspectEncryptionEnvelope(data)` to identify a recognized header for diagnostics. Configure the recipient's mode and key through your application's trusted configuration.
 
+### Require post-quantum protection
+
+Set `requirePostQuantum: true` on a `DataEngine` to require a post-quantum envelope for binary, stream, and file transformations. Use the same option separately on file-signature calls to require ML-DSA or SLH-DSA. For Node TLS, `postQuantumTlsOptions({ requirePostQuantumAuthentication: true })` requires hybrid key exchange and ML-DSA handshake signatures. The [security guide](docs/security.md#requiring-post-quantum-protection) shows how to configure each layer.
+
 Run the [rolling upgrade and key rotation example](examples/encryption-rollout.mjs) from the built checkout with `npm run test:examples`.
 
 ### Plugin lifecycle

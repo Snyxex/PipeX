@@ -130,6 +130,8 @@ interface EngineLimits {
 }
 ```
 
+`EngineConfig` accepts the same `requirePostQuantum` setting. With it enabled, `preflight()` reports `POST_QUANTUM_ENCRYPTION_REQUIRED` when the last forward plugin is missing or isn't built-in PQ encryption. It reports `CLASSICAL_ENCRYPTION_FORBIDDEN` for pipelines containing classic encryption or KMS encryption. See [policy configuration and examples](security.md#requiring-post-quantum-protection).
+
 ```ts
 engine.setDlq(stream: Writable): this;
 engine.setLogger(logger: Logger): this;
