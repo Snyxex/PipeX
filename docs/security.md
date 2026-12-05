@@ -32,6 +32,12 @@ Each message gets a fresh KEM shared secret. The `PXKQ` v1 prefix contains the f
 
 Verify the recipient's public key through a trusted channel. Anyone with that public key can encrypt a message to the recipient. The application supplies sender authentication, key selection and rotation, and replay protection. Use separate recipient keys for the two suites. Treat plaintext from streaming reads as incomplete until final authentication succeeds.
 
+## Associated data
+
+`EncryptionPlugin`, `PostQuantumEncryptionPlugin`, and `KmsEncryptionPlugin` accept an optional `associatedData` byte array up to 64 KiB. Use it to bind encrypted data to application-owned context such as a tenant or record ID. Derive those bytes from trusted context on both sides and use a consistent encoding. The plugin binds a domain-separated digest at construction and the encrypted packet carries no copy of the metadata. For record-specific context, configure the plugin with the expected record's bytes.
+
+The reader must supply exactly the bytes used by the writer for authentication to succeed. Omit the option for packets originally written without it. With associated data configured, unversioned legacy packets are rejected even when legacy decryption is enabled.
+
 ## Failure behavior
 
 - Invalid/missing keys throw `InvalidKeyError`.

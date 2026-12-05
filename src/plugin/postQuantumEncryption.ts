@@ -7,6 +7,7 @@ import { BasePlugin } from '../core/plugin.js';
 import { DEFAULT_LIMITS, pluginInputLimit, pluginOutputLimit } from '../core/resourceLimits.js';
 import type { ProcessorContext, StreamPluginContext } from '../core/types.js';
 import { POST_QUANTUM_SUITES as SUITES, PXKQ, type PostQuantumEncryptionAlgorithm } from './encryptionEnvelope.js';
+import { digestAssociatedData } from './associatedData.js';
 import {
   createDecryptionStream,
   createEncryptionStream,
@@ -24,6 +25,7 @@ export type { PostQuantumEncryptionAlgorithm } from './encryptionEnvelope.js';
 export type PostQuantumEncryptionOptions = {
   readonly algorithm: PostQuantumEncryptionAlgorithm;
   readonly frameSizeBytes?: number;
+  readonly associatedData?: Uint8Array;
 } & (
   | { readonly publicKey: webcrypto.CryptoKey; readonly privateKey?: webcrypto.CryptoKey }
   | { readonly publicKey?: webcrypto.CryptoKey; readonly privateKey: webcrypto.CryptoKey }
@@ -87,6 +89,7 @@ export class PostQuantumEncryptionPlugin extends BasePlugin {
   readonly #frameSizeBytes: number | undefined;
   readonly #prefix: Buffer;
   readonly #headerBytes: number;
+  readonly #associatedDataBinding?: Buffer;
 
   constructor(options: PostQuantumEncryptionOptions) {
     super();
@@ -113,6 +116,7 @@ export class PostQuantumEncryptionPlugin extends BasePlugin {
     this.#frameSizeBytes = frameSizeBytes;
     this.#prefix = Buffer.concat([MAGIC, Buffer.from([VERSION, suite.id])]);
     this.#headerBytes = PREFIX_BYTES + suite.ciphertextBytes;
+    this.#associatedDataBinding = digestAssociatedData(options.associatedData);
   }
 
   public override get reversible(): boolean {
@@ -124,6 +128,7 @@ export class PostQuantumEncryptionPlugin extends BasePlugin {
       algorithm: 'aes-256-gcm',
       key,
       keyContext: header,
+      associatedDataBinding: this.#associatedDataBinding,
       frameSizeBytes: this.#frameSizeBytes,
       allowLegacyDecrypt: false,
     };

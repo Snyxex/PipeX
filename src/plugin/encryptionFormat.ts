@@ -12,6 +12,7 @@ import { AuthenticationError, InvalidKeyError } from '../core/errors.js';
 import { DEFAULT_LIMITS, pluginInputLimit, pluginOutputLimit } from '../core/resourceLimits.js';
 import type { ProcessorContext, StreamPluginContext } from '../core/types.js';
 import { PXAE, PXAE_ALGORITHMS, type EncryptionAlgorithm } from './encryptionEnvelope.js';
+import { bindAssociatedData } from './associatedData.js';
 
 export type { EncryptionAlgorithm } from './encryptionEnvelope.js';
 
@@ -22,6 +23,7 @@ export interface EncryptionFormatOptions {
   readonly allowLegacyDecrypt?: boolean;
   /** Bind an enclosing key-encapsulation header to the framed AEAD key. */
   readonly keyContext?: Buffer;
+  readonly associatedDataBinding?: Buffer;
 }
 
 type LimitContext = Pick<ProcessorContext | StreamPluginContext, 'limits'>;
@@ -60,7 +62,7 @@ function assertEncryptionKey(key: Buffer): void {
 function allowsLegacyDecryption(options: EncryptionFormatOptions, preserveStreamDefault = false): boolean {
   // PXKQ always requires framed authentication. Keep the historical PXAE
   // binary and streaming defaults only when the caller leaves the policy unset.
-  return options.keyContext === undefined && (options.allowLegacyDecrypt === true
+  return options.keyContext === undefined && options.associatedDataBinding === undefined && (options.allowLegacyDecrypt === true
     || (preserveStreamDefault && options.allowLegacyDecrypt === undefined));
 }
 
@@ -236,13 +238,14 @@ export function encryptBuffer(data: Buffer, options: EncryptionFormatOptions, co
   const header = buildHeader(options.algorithm, frameSizeBytes);
   const parsed = parseHeader(header, limits);
   const derivedKey = deriveKey(options, parsed);
+  const authenticatedHeader = bindAssociatedData(header, options.associatedDataBinding);
   const frames: Buffer[] = [header];
   let sequence = 0n;
   try {
     for (let offset = 0; offset < data.length; offset += frameSizeBytes) {
-      frames.push(encryptFrame(data.subarray(offset, Math.min(data.length, offset + frameSizeBytes)), DATA_FRAME, sequence++, options.algorithm, derivedKey, header));
+      frames.push(encryptFrame(data.subarray(offset, Math.min(data.length, offset + frameSizeBytes)), DATA_FRAME, sequence++, options.algorithm, derivedKey, authenticatedHeader));
     }
-    frames.push(encryptFrame(Buffer.alloc(0), FINAL_FRAME, sequence, options.algorithm, derivedKey, header));
+    frames.push(encryptFrame(Buffer.alloc(0), FINAL_FRAME, sequence, options.algorithm, derivedKey, authenticatedHeader));
     return Buffer.concat(frames, outputLength);
   } finally {
     derivedKey.fill(0);
@@ -262,6 +265,7 @@ export function decryptBuffer(data: Buffer, options: EncryptionFormatOptions, co
   if (data.length < GLOBAL_HEADER_LENGTH) throw new Error('[PipeX] Decryption failed: incomplete framed header');
   const header = parseHeader(data.subarray(0, GLOBAL_HEADER_LENGTH), limits);
   const derivedKey = deriveKey(options, header);
+  const authenticatedHeader = bindAssociatedData(header.bytes, options.associatedDataBinding);
   const plaintext: Buffer[] = [];
   let plaintextBytes = 0;
   let position = GLOBAL_HEADER_LENGTH;
@@ -289,7 +293,7 @@ export function decryptBuffer(data: Buffer, options: EncryptionFormatOptions, co
       position += ciphertextBytes;
       const tag = data.subarray(position, position + TAG_LENGTH);
       position += TAG_LENGTH;
-      const restored = decryptFrame(ciphertext, tag, frameHeader, sequence, header.algorithm, derivedKey, header.bytes);
+      const restored = decryptFrame(ciphertext, tag, frameHeader, sequence, header.algorithm, derivedKey, authenticatedHeader);
       if (type === FINAL_FRAME) {
         restored.fill(0);
         finalSeen = true;
@@ -318,6 +322,7 @@ export function createEncryptionStream(options: EncryptionFormatOptions, context
   const header = buildHeader(options.algorithm, frameSizeBytes);
   const parsed = parseHeader(header, limits);
   const derivedKey = deriveKey(options, parsed);
+  const authenticatedHeader = bindAssociatedData(header, options.associatedDataBinding);
   let pending = Buffer.alloc(frameSizeBytes);
   let pendingBytes = 0;
   let inputBytes = 0;
@@ -346,7 +351,7 @@ export function createEncryptionStream(options: EncryptionFormatOptions, context
           offset += copied;
           if (pendingBytes === frameSizeBytes) {
             if (++dataFrames > limits.maxFrames) throw new Error(`[PipeX] Encryption frame count exceeds ${limits.maxFrames}`);
-            this.push(encryptFrame(pending, DATA_FRAME, sequence++, options.algorithm, derivedKey, header));
+            this.push(encryptFrame(pending, DATA_FRAME, sequence++, options.algorithm, derivedKey, authenticatedHeader));
             pending.fill(0);
             pendingBytes = 0;
           }
@@ -362,9 +367,9 @@ export function createEncryptionStream(options: EncryptionFormatOptions, context
         if (!headerSent) { this.push(header); headerSent = true; }
         if (pendingBytes > 0) {
           if (++dataFrames > limits.maxFrames) throw new Error(`[PipeX] Encryption frame count exceeds ${limits.maxFrames}`);
-          this.push(encryptFrame(pending.subarray(0, pendingBytes), DATA_FRAME, sequence++, options.algorithm, derivedKey, header));
+          this.push(encryptFrame(pending.subarray(0, pendingBytes), DATA_FRAME, sequence++, options.algorithm, derivedKey, authenticatedHeader));
         }
-        this.push(encryptFrame(Buffer.alloc(0), FINAL_FRAME, sequence, options.algorithm, derivedKey, header));
+        this.push(encryptFrame(Buffer.alloc(0), FINAL_FRAME, sequence, options.algorithm, derivedKey, authenticatedHeader));
         cleanup();
         callback();
       } catch (error) {
@@ -383,6 +388,7 @@ export function createDecryptionStream(options: EncryptionFormatOptions, context
   let totalInput = 0;
   let totalOutput = 0;
   const globalHeader = Buffer.alloc(GLOBAL_HEADER_LENGTH);
+  let authenticatedHeader: Buffer = globalHeader;
   let globalHeaderBytes = 0;
   let parsedHeader: ParsedHeader | undefined;
   let derivedKey: Buffer | undefined;
@@ -414,6 +420,7 @@ export function createDecryptionStream(options: EncryptionFormatOptions, context
         if (globalHeaderBytes === GLOBAL_HEADER_LENGTH) {
           parsedHeader = parseHeader(globalHeader, limits);
           derivedKey = deriveKey(options, parsedHeader);
+          authenticatedHeader = bindAssociatedData(globalHeader, options.associatedDataBinding);
         }
         continue;
       }
@@ -445,7 +452,7 @@ export function createDecryptionStream(options: EncryptionFormatOptions, context
       const type = frameHeader.readUInt8(0);
       const sequence = frameHeader.readBigUInt64BE(1);
       const ciphertextBytes = frameHeader.readUInt32BE(9);
-      const restored = decryptFrame(frameBody!.subarray(0, ciphertextBytes), frameBody!.subarray(ciphertextBytes), frameHeader, sequence, parsedHeader.algorithm, derivedKey!, parsedHeader.bytes);
+      const restored = decryptFrame(frameBody!.subarray(0, ciphertextBytes), frameBody!.subarray(ciphertextBytes), frameHeader, sequence, parsedHeader.algorithm, derivedKey!, authenticatedHeader);
       if (type === FINAL_FRAME) {
         restored.fill(0);
         finalSeen = true;

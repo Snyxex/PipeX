@@ -11,6 +11,9 @@ export type {
   EngineEvents,
   EngineLimits,
   OperationOptions,
+  PipelinePreflightOptions,
+  PipelinePreflightIssue,
+  PipelinePreflightResult,
   BinaryUndoOptions,
   StreamPluginContext,
   RetryOptions,
@@ -80,6 +83,8 @@ export { supportsPostQuantumEncryption } from './plugin/postQuantumEncryption.js
 export { inspectEncryptionEnvelope } from './plugin/encryptionEnvelope.js';
 export type { EncryptionEnvelopeInfo } from './plugin/encryptionEnvelope.js';
 export type { CompressionOptions, CompressionType } from './plugin/compression.js';
+export type { ZstdCompressionOptions } from './plugin/compression.js';
+export { supportsZstdCompression } from './plugin/compression.js';
 export type { WorkerPoolOptions } from './plugin/worker.js';
 export type { ValidationOptions } from './core/validation.js';
 export type { KmsEncryptionOptions } from './plugin/kms_encryption.js';

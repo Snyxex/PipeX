@@ -8,6 +8,9 @@
  */
 
 import { Transform, type Readable, type Writable } from 'node:stream';
+import { finished } from 'node:stream/promises';
+import { EncryptionPlugin } from '../../plugin/encryption.js';
+import { PostQuantumEncryptionPlugin } from '../../plugin/postQuantumEncryption.js';
 import { openAtomicFileSession } from '../secureFiles.js';
 import { awaitOperation, throwIfAborted } from '../operations.js';
 import type { DataEngine }                     from '../dataEngine.js';
@@ -105,6 +108,47 @@ export class FileController {
       this.#engine.emitError(err, requestId);
       throw err;
     }
+  }
+
+  /** Reverses the source chain and applies the destination chain in an atomic file session. */
+  async reencrypt(
+    inputPath: string,
+    outputPath: string,
+    destinationEngine: DataEngine,
+    allowedRoot?: string,
+    options: OperationOptions = {},
+  ): Promise<void> {
+    const signal = this.#engine.createOperationSignal(options);
+    throwIfAborted(signal);
+    const chains = [
+      { engine: this.#engine, reverse: true },
+      { engine: destinationEngine, reverse: false },
+    ];
+    for (const { engine, reverse } of chains) {
+      if (!engine.plugins.some(plugin => plugin instanceof EncryptionPlugin || plugin instanceof PostQuantumEncryptionPlugin)) {
+        throw new Error('[PipeX] File re-encryption requires built-in framed encryption in both pipelines');
+      }
+      const { issues } = engine.preflight({ target: 'file', reverse, requireNativeStreaming: true });
+      const issue = issues[0];
+      if (issue) {
+        const step = 'plugin' in issue ? ` (${issue.plugin})` : '';
+        throw new Error(`[PipeX] File re-encryption preflight failed: ${issue.code}${step}`);
+      }
+    }
+
+    await this.#withAtomicOutput(inputPath, outputPath, allowedRoot, signal, async (source, destination) => {
+      const endpoint = destinationEngine.stream.into(destination, { signal });
+      const completion = finished(endpoint, { cleanup: true });
+      // The endpoint may fail before the inverse pipeline admits its request.
+      const cleanup = completion.catch(() => undefined);
+      try {
+        await this.#engine.stream.pipe(source, endpoint, true, { signal });
+        await completion;
+      } finally {
+        endpoint.destroy();
+        await cleanup;
+      }
+    });
   }
 
   /**

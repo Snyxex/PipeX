@@ -57,7 +57,7 @@ const result = await engine.binary.run('Repeated application data');
 console.log(await engine.binary.undo<string>(result));
 ```
 
-Compression types: `gzip`, `brotli`, and `none`.
+Choose `gzip`, `brotli`, `zstd`, or `none`. Use `supportsZstdCompression()` before enabling Zstandard for a deployment. Zstandard requires Node.js 24.22+ on the 24 line or 26.10+ on the 26 line.
 
 ### Encryption
 
@@ -145,6 +145,8 @@ await engine.file.reverse('./data/source.px', './data/restored.bin', './data');
 
 Output is staged and atomically replaced. Paths are restricted to `allowedRoot`; create the parent directories first.
 
+Use `sourceEngine.file.reencrypt(input, output, destinationEngine, allowedRoot, { signal })` to migrate an encrypted file to a new key or suite. Configure the source engine for decryption and the destination engine for encryption. PipeX streams decrypted bytes between the pipelines in memory and commits the new encrypted file when both finish. Use distinct source and destination paths. See the [rolling upgrade guide](docs/encryption-v4-migration.md#rolling-out-post-quantum-encryption).
+
 ### Streams
 
 ```ts
@@ -167,7 +169,7 @@ The `reverse` argument is `true` when decoding. Serialization-only stream adapte
 
 | Plugin | Purpose | Notes |
 | --- | --- | --- |
-| `CompressionPlugin` | Gzip/Brotli transformations | Reversible; native streaming |
+| `CompressionPlugin` | Gzip, Brotli, and Zstandard | Reversible with native streaming |
 | `EncryptionPlugin` | AES-256-GCM / ChaCha20-Poly1305 | Reversible authenticated frames |
 | `PostQuantumEncryptionPlugin` | ML-KEM-768 or hybrid X-Wing key encapsulation with AES-256-GCM | Binary, stream, and file operations using Node's WebCrypto KEM support |
 | `HashingPlugin` | HMAC-SHA-256 / HMAC-SHA-512 | Appends and verifies a keyed digest |
@@ -201,6 +203,8 @@ The same plugin supports `stream.pipe()`, `file.process()`, and `file.reverse()`
 
 For a mixed deployment, keep using the existing encryption plugin for recipients on older PipeX versions and enable the new plugin for recipients provisioned for the selected KEM suite. See the [rolling upgrade guide](docs/encryption-v4-migration.md#rolling-out-post-quantum-encryption).
 
+Classic, recipient-key, and KMS encryption accept optional `associatedData`, such as a trusted tenant or record identifier encoded with `Buffer.from(id, 'utf8')`. Configure the same bytes for encryption and decryption. See [associated data](docs/security.md#associated-data).
+
 Use `supportsPostQuantumEncryption(algorithm)` to check the selected mode at startup. Use `inspectEncryptionEnvelope(data)` to identify a recognized header for diagnostics. Configure the recipient's mode and key through your application's trusted configuration.
 
 Run the [rolling upgrade and key rotation example](examples/encryption-rollout.mjs) from the built checkout with `npm run test:examples`.
@@ -208,6 +212,8 @@ Run the [rolling upgrade and key rotation example](examples/encryption-rollout.m
 ### Plugin lifecycle
 
 Register with `engine.use(plugin)` in the intended order, or use `DataEngine.fromConfig()` with registered plugin names. Third-party plugins may implement `ProcessorPlugin` or extend `BasePlugin`. Registration validates capability declarations; pipeline configuration cannot change during an active operation. Reverse operations reject pipelines containing non-reversible plugins rather than silently skipping a step.
+
+Check a configured chain before reading a file or opening a stream with `engine.preflight({ target: 'file', reverse: true, requireNativeStreaming: true })`. The result contains `ok` and structured `issues` for unsupported capabilities or a global object schema.
 
 Read [the full API reference](docs/api.md) for the plugin contract, constructor options, and error types.
 

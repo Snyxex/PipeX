@@ -48,6 +48,26 @@ export interface OperationOptions {
   timeoutMs?: number;
 }
 
+export interface PipelinePreflightOptions {
+  readonly target: 'binary' | 'stream' | 'file';
+  readonly reverse?: boolean;
+  readonly requireNativeStreaming?: boolean;
+}
+
+export type PipelinePreflightIssue =
+  | { readonly code: 'GLOBAL_SCHEMA_UNSUPPORTED' }
+  | {
+    readonly code: 'PLUGIN_CAPABILITY_INVALID' | 'REVERSE_UNSUPPORTED' | 'STREAMING_UNSUPPORTED' | 'NATIVE_STREAMING_REQUIRED';
+    readonly plugin: string;
+    /** Zero-based index in the configured pipeline. */
+    readonly pluginIndex: number;
+  };
+
+export interface PipelinePreflightResult {
+  readonly ok: boolean;
+  readonly issues: readonly PipelinePreflightIssue[];
+}
+
 /** expectedType must come from trusted application configuration, never the received result. */
 export interface BinaryUndoOptions extends OperationOptions {
   expectedType?: string;

@@ -67,6 +67,32 @@ test('engine exposes an immutable, normalized capability view', () => {
   assert.throws(() => capabilities.push({}), TypeError);
 });
 
+test('preflight reports every incompatible step without creating a stream or processing data', () => {
+  const engine = new DataEngine()
+    .use(new ForwardOnlyPlugin())
+    .use({
+      name: 'binary-only',
+      version: '1.0.0',
+      streaming: false,
+      process() { assert.fail('process must not run during preflight'); },
+      reverse() { assert.fail('reverse must not run during preflight'); },
+    })
+    .use(new CompressionPlugin({ type: 'gzip' }));
+
+  assert.deepEqual(engine.preflight({ target: 'file', reverse: true, requireNativeStreaming: true }), {
+    ok: false,
+    issues: [
+      { code: 'STREAMING_UNSUPPORTED', pluginIndex: 1, plugin: 'binary-only@1.0.0' },
+      { code: 'REVERSE_UNSUPPORTED', pluginIndex: 0, plugin: 'forward-only@1.0.0' },
+      { code: 'NATIVE_STREAMING_REQUIRED', pluginIndex: 0, plugin: 'forward-only@1.0.0' },
+    ],
+  });
+  assert.deepEqual(engine.preflight({ target: 'binary' }), { ok: true, issues: [] });
+  assert.deepEqual(new DataEngine().use(new CompressionPlugin({ type: 'gzip' })).preflight({
+    target: 'stream', reverse: true, requireNativeStreaming: true,
+  }), { ok: true, issues: [] });
+});
+
 test('contradictory capability declarations fail during registration', () => {
   const cases = [
     {

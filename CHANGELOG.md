@@ -9,6 +9,10 @@ Changes are documented here for users and downstream maintainers. Versioned rele
 - Added recipient-key encryption for binary data, streams, and files using either ML-KEM-768 or the X-Wing hybrid suite on supported Node.js runtimes.
 - Added runtime support checks and header inspection for encrypted data.
 - Added a runnable rolling-upgrade and key-rotation example. Compatibility tests cover previously written classic and post-quantum packets.
+- Added pipeline preflight checks for binary, file, and stream operations.
+- Added atomic, streaming file re-encryption for classic and post-quantum encryption.
+- Added optional authenticated associated data for classic, post-quantum, and KMS encryption.
+- Added native Zstandard compression for supported Node.js runtimes, including stream and file transformations.
 
 ## 1.0.4
 

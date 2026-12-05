@@ -53,4 +53,6 @@ complete only when the authenticated final frame and stream completion succeed.
 
 Existing PipeX versions can continue exchanging their original ciphertext with upgraded clients. Reading a new `PXKQ` message requires a PQ-capable reader configured for its suite.
 
+For stored files, configure a source engine with the original plugin chain and decryption key, and a destination engine with the new chain and encryption key. Run `await sourceEngine.file.reencrypt(sourcePath, destinationPath, destinationEngine, allowedRoot)` to stream between those chains. Keep both paths under the allowed root and use distinct files. PipeX stages encrypted output and replaces the destination only after both operations succeed.
+
 The [executable example](../examples/encryption-rollout.mjs) demonstrates classic and PQ recipients in the same process, explicit key-version routing, and decryption of records written before and after rotation. Build the project and run `npm run test:examples`. The example exercises every PQ suite supported by its Node.js runtime.
