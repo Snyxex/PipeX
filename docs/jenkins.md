@@ -24,7 +24,9 @@ belong to the operator's **private** configuration, not this public repository.
 
 ## Pipeline gates
 
-The pipeline sequentially validates Node.js 22, 24, and 26 using `mise`:
+The pipeline uses `mise install` to refresh the latest available patches on the
+Node.js 22, 24, and 26 LTS lines before it runs the following checks. The release
+jobs refresh Node.js 24 after verifying the checkout against protected main.
 
 - `npm ci --ignore-scripts --no-audit --no-fund` and `npm run quality:ci`;
 - TypeScript type checks, ESM build, tooling/unit/integration/security tests,

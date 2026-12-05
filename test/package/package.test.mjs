@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { access, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { readNpmPackMetadata } from '../../scripts/npm-pack-metadata.mjs';
 
 const manifest = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
 const lockfile = JSON.parse(await readFile(new URL('../../package-lock.json', import.meta.url), 'utf8'));
@@ -56,9 +57,7 @@ test('npm dry-run contains only allowlisted published assets and all export targ
   const output = execFileSync(process.execPath, [
     npmCli, 'pack', '--dry-run', '--json', '--ignore-scripts', '--cache', '.npm',
   ], { cwd: new URL('../..', import.meta.url), encoding: 'utf8' });
-  const jsonMatch = /^\[\s*\{/m.exec(output);
-  assert.ok(jsonMatch, 'npm pack did not emit JSON package metadata');
-  const [pack] = JSON.parse(output.slice(jsonMatch.index));
+  const pack = readNpmPackMetadata(output, manifest.name);
   const actual = new Set(pack.files.map(file => file.path));
   for (const name of actual) {
     assert.ok(

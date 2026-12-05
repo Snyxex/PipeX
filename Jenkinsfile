@@ -47,6 +47,12 @@ pipeline {
       }
     }
 
+    stage('Install current Node.js LTS patches') {
+      steps {
+        sh 'mise install node@22 node@24 node@26'
+      }
+    }
+
     stage('Validate AI skills') {
       steps {
         sh 'mise exec node@24 -- node scripts/validate-ai-skills.mjs'

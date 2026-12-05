@@ -13,6 +13,7 @@ Changes are documented here for users and downstream maintainers. Versioned rele
 - Added atomic, streaming file re-encryption for classic and post-quantum encryption.
 - Added optional authenticated associated data for classic, post-quantum, and KMS encryption.
 - Added native Zstandard compression for supported Node.js runtimes, including stream and file transformations.
+- Updated Koffi, Piscina, and the build toolchain. Jenkins refreshes the supported Node.js LTS patches before running checks.
 
 ## 1.0.4
 

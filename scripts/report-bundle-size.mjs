@@ -7,16 +7,15 @@ import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve, join } from 'node:path';
 import { existsSync } from 'node:fs';
+import { readNpmPackMetadata } from './npm-pack-metadata.mjs';
 
 const cwd = process.cwd();
+const manifest = JSON.parse(await readFile(join(cwd, 'package.json'), 'utf8'));
 const args = ['pack', '--dry-run', '--json', '--ignore-scripts'];
 const raw = execFileSync(process.execPath, [process.env.npm_execpath ?? resolve('node_modules/npm/bin/npm-cli.js'), ...args], {
   cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
 });
-const start = raw.indexOf('[{');
-if (start < 0) throw new Error('npm pack did not produce a JSON array');
-const [pack] = JSON.parse(raw.slice(start));
-if (!pack || !Array.isArray(pack.files)) throw new Error('Invalid npm pack metadata');
+const pack = readNpmPackMetadata(raw, manifest.name);
 const bytes = n => (n / 1024).toFixed(1) + ' KiB';
 const all = [...pack.files].sort((a, b) => a.path.localeCompare(b.path));
 const rows = all.map(f => '| `' + f.path + '` | ' + f.size + ' | ' + bytes(f.size) + ' |');

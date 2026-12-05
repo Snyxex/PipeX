@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { readNpmPackMetadata } from './npm-pack-metadata.mjs';
 
 const project = process.cwd();
 const npm = process.env.npm_execpath;
@@ -13,8 +14,7 @@ const modules = ['@snyxex/pipex', ...entrypoints.slice(1).map(s => '@snyxex/pipe
 const run = (cmd, args, cwd = sandbox) => execFileSync(cmd, args, { cwd, stdio: 'inherit' });
 
 try {
-  // npm may emit lifecycle output before its JSON payload. Parse the
-  // JSON array after that output without weakening the tarball allowlist.
+  const manifest = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
   const packOutput = execFileSync(process.execPath, [
     npm, 'pack', '--dry-run', '--json', '--ignore-scripts',
   ], {
@@ -22,15 +22,9 @@ try {
     encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
   });
-  const jsonStart = packOutput.indexOf('[{');
-  const fallbackStart = /^\[\s*\{/m.exec(packOutput);
-  const startOffset = jsonStart >= 0 ? jsonStart : fallbackStart?.index ?? -1;
-  assert.ok(startOffset >= 0, 'npm pack did not emit a JSON manifest');
-  const metadata = JSON.parse(packOutput.slice(startOffset));
-  const paths = metadata[0].files.map(file => file.path);
+  const paths = readNpmPackMetadata(packOutput, manifest.name).files.map(file => file.path);
   const allowed = new Set(['package.json', 'README.md', 'LICENSE', 'CHANGELOG.md']);
   for (const path of paths) assert.ok(allowed.has(path) || path.startsWith('dist/'), 'Unexpected npm file: ' + path);
-  const manifest = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
   for (const subpath of entrypoints) {
     const target = manifest.exports[subpath];
     assert.ok(target?.import?.types && target?.require?.types && target?.import?.default && target?.require?.default, subpath);
@@ -40,7 +34,10 @@ try {
   }
   const archiveDir = join(sandbox, 'archive');
   await import('node:fs/promises').then(fs => fs.mkdir(archiveDir));
-  const archive = execFileSync(process.execPath, [npm, 'pack', '--ignore-scripts', '--pack-destination', archiveDir], {cwd:project, encoding:'utf8'}).trim().split('\n').at(-1);
+  const archiveOutput = execFileSync(process.execPath, [
+    npm, 'pack', '--json', '--ignore-scripts', '--pack-destination', archiveDir,
+  ], { cwd: project, encoding: 'utf8' });
+  const archive = readNpmPackMetadata(archiveOutput, manifest.name).filename;
   await writeFile(join(sandbox, 'package.json'), JSON.stringify({name:'pipex-dual-consumer',private:true,type:'module'}));
   run(process.execPath, [npm, 'install', '--ignore-scripts', '--no-audit', '--no-fund', '--package-lock=false', join(archiveDir, archive)]);
   for (const specifier of modules) {

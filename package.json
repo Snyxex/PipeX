@@ -63,13 +63,13 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "tsdown": "^0.23.7",
+    "tsdown": "^0.23.8",
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "koffi": "3.3.8",
+    "koffi": "3.4.0",
     "msgpackr": "^2.1.4",
-    "piscina": "^5.3.2",
+    "piscina": "^5.4.0",
     "zod": "^4.6.7"
   },
   "exports": {
