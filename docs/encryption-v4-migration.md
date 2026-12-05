@@ -47,7 +47,7 @@ complete only when the authenticated final frame and stream completion succeed.
 ## Rolling out post-quantum encryption
 
 1. Keep the existing plugin chain, keys, and write settings for recipients running older PipeX releases that support `PXAE` or `PXKM`. For a peer that only reads the unversioned v3 format, keep its existing writer until that peer is upgraded.
-2. Deploy the new reader and provision recipient keys for its chosen suite. Use `ML-KEM-768` for pure post-quantum key encapsulation or `MLKEM768-X25519` for hybrid X-Wing. Confirm the recipient's runtime supports its suite before enabling writes.
+2. Deploy the new reader and provision recipient keys for its chosen suite. Use `ML-KEM-512`, `ML-KEM-768`, or `ML-KEM-1024` for pure post-quantum key encapsulation or `MLKEM768-X25519` for hybrid X-Wing. Confirm the recipient's PipeX version and runtime support its suite before enabling writes.
 3. Use trusted per-recipient application configuration to select the write mode. A recipient without PQ support continues receiving its existing format. A PQ recipient requires the configured suite on read. Reject unexpected formats and keep the mode fixed when an operation fails.
 4. Retain the reader and key for each format you still store. When rotating keys, track the key version in trusted application metadata and keep older decryption keys available until their records have been migrated.
 

@@ -8,7 +8,7 @@ This document covers the cryptographic boundary of `@snyxex/pipex`. It is not an
 | --- | --- | --- |
 | `EncryptionPlugin` | AES-256-GCM | 16-byte AEAD tag for each framed record and an authenticated final frame |
 | `EncryptionPlugin` | ChaCha20-Poly1305 | 16-byte AEAD tag for each framed record and an authenticated final frame |
-| `PostQuantumEncryptionPlugin` | ML-KEM-768 or X-Wing with framed AES-256-GCM | Envelope and frame authentication with the recipient's encapsulated key |
+| `PostQuantumEncryptionPlugin` | ML-KEM-512, ML-KEM-768, ML-KEM-1024, or X-Wing with framed AES-256-GCM | Envelope and frame authentication with the recipient's encapsulated key |
 | `KmsEncryptionPlugin` | AES-256-GCM envelope encryption | 16-byte AEAD tag, using the KMS provider's generated data key |
 | `HashingPlugin` | HMAC-SHA-256 and HMAC-SHA-512 | Keyed integrity, **not confidentiality** |
 
@@ -26,11 +26,17 @@ The KMS plugin obtains a plaintext/wrapped data key from the caller's KMS provid
 
 ## Recipient-key encryption
 
-The recipient encryption plugin uses [ML-KEM-768 (FIPS 203)](https://csrc.nist.gov/pubs/fips/203/final) or the [X-Wing hybrid suite](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/), exposed by Node.js as `MLKEM768-X25519`. These WebCrypto APIs are [under active development in Node.js](https://nodejs.org/download/release/v24.22.2/docs/api/webcrypto.html#modern-algorithms-in-the-web-cryptography-api).
+The recipient encryption plugin uses one of the three [ML-KEM parameter sets (FIPS 203)](https://csrc.nist.gov/pubs/fips/203/final) or the [X-Wing hybrid suite](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/), exposed by Node.js as `MLKEM768-X25519`. These WebCrypto APIs are [under active development in Node.js](https://nodejs.org/download/release/v24.22.2/docs/api/webcrypto.html#modern-algorithms-in-the-web-cryptography-api).
 
-Each message gets a fresh KEM shared secret. The `PXKQ` v1 prefix contains the four-byte magic, one-byte version, one-byte suite ID, and the fixed-length KEM ciphertext. Suite 1 uses 1,088 bytes and suite 2 uses 1,120 bytes of KEM ciphertext. AES-256-GCM frames follow the prefix. Their HKDF context includes a SHA-512 digest of the complete prefix. Readers require the configured version and suite before they decapsulate, and they require the authenticated final frame. Existing PXAE and KMS records keep their own readers.
+Each message gets a fresh KEM shared secret. The `PXKQ` v1 prefix contains the four-byte magic, one-byte version, one-byte suite ID, and the fixed-length KEM ciphertext. The suite IDs are 1 for ML-KEM-768 (1,088 bytes), 2 for X-Wing (1,120 bytes), 3 for ML-KEM-512 (768 bytes), and 4 for ML-KEM-1024 (1,568 bytes). AES-256-GCM frames follow the prefix. Their HKDF context includes a SHA-512 digest of the complete prefix. Readers require the configured version and suite before they decapsulate, and they require the authenticated final frame. Existing PXAE and KMS records keep their own readers.
 
 Verify the recipient's public key through a trusted channel. Anyone with that public key can encrypt a message to the recipient. The application supplies sender authentication, key selection and rotation, and replay protection. Use separate recipient keys for the two suites. Treat plaintext from streaming reads as incomplete until final authentication succeeds.
+
+## File signatures
+
+Use Node.js 24.8 or newer with native support for the selected key type. The detached signing API accepts ML-DSA-44, ML-DSA-65, ML-DSA-87, and the native SLH-DSA SHA2 and SHAKE parameter sets. The asymmetric key type selects the signing and verification algorithm.
+
+For ML-DSA and SLH-DSA, PipeX streams the exact file bytes through SHA-512 and signs the 64-byte digest using the native signature API with the UTF-8 context `PipeX detached file signature v1 SHA-512`. The output is the raw detached signature. Use the same digest and context when verifying outside PipeX. Store the key identity with trusted application metadata. RSA key objects retain the original RSA-PSS/SHA-256 behavior.
 
 ## Associated data
 

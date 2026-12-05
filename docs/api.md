@@ -220,7 +220,7 @@ Also exported: `BenchmarkPlugin`, `ValidationPlugin`, `Plugins`, and plugin opti
 
 | Option | Value |
 | --- | --- |
-| `algorithm` | `ML-KEM-768` or `MLKEM768-X25519`. Both peers configure the same suite. |
+| `algorithm` | `ML-KEM-512`, `ML-KEM-768`, `ML-KEM-1024`, or `MLKEM768-X25519`. Both peers configure the same suite. |
 | `publicKey` | Recipient WebCrypto `CryptoKey` with `encapsulateBits` usage. Required to encrypt. |
 | `privateKey` | Recipient WebCrypto `CryptoKey` with `decapsulateBits` usage. Required to decrypt. |
 | `frameSizeBytes` | Optional write-side plaintext frame size. Defaults to at most 64 KiB, subject to engine limits. |

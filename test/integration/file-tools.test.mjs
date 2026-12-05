@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, verify } from 'node:crypto';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,28 @@ import { DataEngine, EncryptionPlugin, signFile, verifyFileSignature } from '../
 
 const cli = fileURLToPath(new URL('../../dist/cli.mjs', import.meta.url));
 const run = promisify(execFile);
+const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
+
+for (const algorithm of ['ml-dsa-44', 'ml-dsa-65', 'ml-dsa-87', 'slh-dsa-sha2-128s', 'slh-dsa-shake-256f']) {
+  test(`${algorithm} signs and verifies a detached PipeX file digest`, {
+    skip: process.env.PIPEX_REQUIRE_POST_QUANTUM !== '1' && (nodeMajor < 24 || (nodeMajor === 24 && nodeMinor < 8)),
+  }, async () => {
+    const root = await mkdtemp(join(tmpdir(), 'pipex-pq-signature-'));
+    try {
+      const input = join(root, 'input');
+      const { publicKey, privateKey } = generateKeyPairSync(algorithm);
+      const data = randomBytes(160_000);
+      await writeFile(input, data);
+      const signature = await signFile(input, privateKey, root);
+      assert.equal(await verifyFileSignature(input, signature, publicKey, root), true);
+      assert.equal(verify(null, createHash('sha512').update(data).digest(), {
+        key: publicKey, context: Buffer.from('PipeX detached file signature v1 SHA-512'),
+      }, signature), true);
+      await writeFile(input, data.subarray(0, -1));
+      assert.equal(await verifyFileSignature(input, signature, publicKey, root), false);
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+}
 
 test('CLI verifies and migrates an encrypted file with a read-only dry run', async () => {
   const root = await mkdtemp(join(tmpdir(), 'pipex-cli-'));

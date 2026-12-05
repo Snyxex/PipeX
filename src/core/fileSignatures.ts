@@ -1,14 +1,22 @@
-import { constants, createSign, createVerify, type KeyObject } from 'node:crypto';
+import { constants, createHash, createSign, createVerify, sign, verify, type KeyObject } from 'node:crypto';
 import { addAbortSignal } from 'node:stream';
 import { openFileSource } from './secureFiles.js';
-import { throwIfAborted } from './operations.js';
+import { awaitOperation, throwIfAborted } from './operations.js';
 
 const pss = { padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: constants.RSA_PSS_SALTLEN_DIGEST };
+const pqContext = Buffer.from('PipeX detached file signature v1 SHA-512');
+
+function assertSignatureKey(key: KeyObject, role: 'private' | 'public'): void {
+  const type = key.asymmetricKeyType;
+  if (key.type !== role || !type || (type !== 'rsa' && !/^(?:ml-dsa-(?:44|65|87)|slh-dsa-(?:sha2|shake)-(?:128|192|256)[fs])$/.test(type))) {
+    throw new TypeError(`[PipeX] Expected a ${role} RSA, ML-DSA or SLH-DSA key`);
+  }
+}
 
 async function hashFile(
   input: string,
   allowedRoot: string,
-  digest: ReturnType<typeof createSign> | ReturnType<typeof createVerify>,
+  digest: { update(data: Buffer): unknown },
   signal?: AbortSignal,
 ) {
   throwIfAborted(signal);
@@ -20,20 +28,42 @@ async function hashFile(
   } finally { await session.dispose(); }
 }
 
-/** Signs the exact file bytes with a caller-provided private RSA key. */
+/** Creates a detached signature using the supplied private key. */
 export async function signFile(input: string, key: KeyObject, allowedRoot: string, signal?: AbortSignal): Promise<Buffer> {
-  if (key.type !== 'private' || key.asymmetricKeyType !== 'rsa') throw new TypeError('[PipeX] Expected a private RSA key');
+  assertSignatureKey(key, 'private');
+  if (key.asymmetricKeyType !== 'rsa') {
+    const hash = createHash('sha512');
+    await hashFile(input, allowedRoot, hash, signal);
+    throwIfAborted(signal);
+    return awaitOperation(new Promise<Buffer>((resolve, reject) => {
+      sign(null, hash.digest(), { key, context: pqContext }, (error, signature) => {
+        if (error) reject(error);
+        else resolve(signature);
+      });
+    }), signal);
+  }
   const digest = createSign('sha256');
   await hashFile(input, allowedRoot, digest, signal);
   return digest.sign({ ...pss, key });
 }
 
-/** Verifies a detached RSA-PSS signature with a trusted public key. */
+/** Verifies a detached signature with a trusted public key. */
 export async function verifyFileSignature(
   input: string, signature: Buffer, key: KeyObject, allowedRoot: string, signal?: AbortSignal,
 ): Promise<boolean> {
-  if (key.type !== 'public' || key.asymmetricKeyType !== 'rsa') throw new TypeError('[PipeX] Expected a public RSA key');
+  assertSignatureKey(key, 'public');
   const expected = Buffer.from(signature);
+  if (key.asymmetricKeyType !== 'rsa') {
+    const hash = createHash('sha512');
+    await hashFile(input, allowedRoot, hash, signal);
+    throwIfAborted(signal);
+    return awaitOperation(new Promise<boolean>((resolve, reject) => {
+      verify(null, hash.digest(), { key, context: pqContext }, expected, (error, valid) => {
+        if (error) reject(error);
+        else resolve(valid);
+      });
+    }), signal);
+  }
   const digest = createVerify('sha256');
   await hashFile(input, allowedRoot, digest, signal);
   return digest.verify({ ...pss, key }, expected);

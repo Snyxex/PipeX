@@ -6,6 +6,8 @@ Changes are documented here for users and downstream maintainers. Versioned rele
 
 ## 1.1.0
 
+- Added ML-KEM-512 and ML-KEM-1024 key encapsulation and detached file signatures with ML-DSA and SLH-DSA.
+
 - Added the verification and migration CLI, batch migration dry runs, detached RSA-PSS file signatures, and Zstandard dictionaries.
 
 - Added encrypted file verification, input progress callbacks for file operations, and a resolver for application-managed key versions.
