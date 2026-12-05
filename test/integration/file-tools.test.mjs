@@ -23,8 +23,8 @@ for (const algorithm of ['ml-dsa-44', 'ml-dsa-65', 'ml-dsa-87', 'slh-dsa-sha2-12
       const { publicKey, privateKey } = generateKeyPairSync(algorithm);
       const data = randomBytes(160_000);
       await writeFile(input, data);
-      const signature = await signFile(input, privateKey, root);
-      assert.equal(await verifyFileSignature(input, signature, publicKey, root), true);
+      const signature = await signFile(input, privateKey, root, { requirePostQuantum: true });
+      assert.equal(await verifyFileSignature(input, signature, publicKey, root, { requirePostQuantum: true }), true);
       assert.equal(verify(null, createHash('sha512').update(data).digest(), {
         key: publicKey, context: Buffer.from('PipeX detached file signature v1 SHA-512'),
       }, signature), true);
@@ -68,6 +68,8 @@ test('detached signatures verify the original file and reject changed bytes', as
     const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     await writeFile(input, 'published content');
     const signature = await signFile(input, privateKey, root);
+    await assert.rejects(signFile(input, privateKey, root, { requirePostQuantum: true }), /Post-quantum signing key required/);
+    await assert.rejects(verifyFileSignature(input, signature, publicKey, root, { requirePostQuantum: true }), /Post-quantum verification key required/);
     assert.equal(await verifyFileSignature(input, signature, publicKey, root), true);
     await writeFile(input, 'changed content');
     assert.equal(await verifyFileSignature(input, signature, publicKey, root), false);

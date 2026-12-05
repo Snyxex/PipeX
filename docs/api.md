@@ -6,7 +6,7 @@ This reference describes the source exports of `@snyxex/pipex` at **1.1.1**. Sig
 
 ```ts
 class DataEngine {
-  constructor(limits?: Partial<EngineLimits>);
+  constructor(limits?: Partial<EngineLimits>, securityOptions?: EngineSecurityOptions);
   static registerPlugin<TOptions>(name: string, pluginClass: PluginConstructor<TOptions>): void;
   static fromConfig(config: EngineConfig): Promise<DataEngine>;
   readonly binary: BinaryController;
@@ -27,6 +27,7 @@ interface EngineResult {
   readonly metrics: { durationMs: number; steps: Record<string, number> };
 }
 interface OperationOptions { signal?: AbortSignal; timeoutMs?: number }
+interface EngineSecurityOptions { readonly requirePostQuantum?: boolean }
 interface BinaryUndoOptions extends OperationOptions { expectedType?: string }
 ```
 

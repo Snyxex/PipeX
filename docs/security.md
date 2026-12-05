@@ -38,6 +38,18 @@ Use Node.js 24.8 or newer with native support for the selected key type. The det
 
 For ML-DSA and SLH-DSA, PipeX streams the exact file bytes through SHA-512 and signs the 64-byte digest using the native signature API with the UTF-8 context `PipeX detached file signature v1 SHA-512`. The output is the raw detached signature. Use the same digest and context when verifying outside PipeX. Store the key identity with trusted application metadata. RSA key objects retain the original RSA-PSS/SHA-256 behavior.
 
+## Requiring post-quantum protection
+
+Set `requirePostQuantum: true` in `DataEngine.fromConfig()` or in the second argument to `new DataEngine(limits, securityOptions)`. Place the built-in post-quantum plugin last in the forward pipeline so the result uses the authenticated PXKQ envelope. The policy rejects classic encryption plugins and the existing KMS plugin, serialization-only calls, and failure sinks that could receive plaintext. Normal limits, cancellation, and trusted plugin configuration still apply. Use a separately configured legacy reader to migrate saved data to a required-PQ destination engine.
+
+Pass `{ requirePostQuantum: true, signal }` as the last argument to `signFile()` and `verifyFileSignature()` to require an ML-DSA or SLH-DSA key. Choose the expected key through trusted configuration.
+
+### Transport
+
+Apply transport policy in the TLS, QUIC, or SSH implementation at every connection boundary, including proxy-to-origin links. For hybrid TLS 1.3, select a permitted group from [RFC 10024](https://www.rfc-editor.org/info/rfc10024/) and configure both endpoints to reject connections that cannot negotiate an approved group. Test against a compatible peer and a classical-only peer. Check certificate and peer authentication requirements separately from key establishment. PipeX stream operations apply the payload policy to bytes regardless of the connection carrying them.
+
+For Node TLS, spread `postQuantumTlsOptions()` last into the options passed to `tls.createServer()` and `tls.connect()`. It requires TLS 1.3 and the hybrid `X25519MLKEM768` group, and throws during setup if the runtime cannot configure that group. Set `requirePostQuantumAuthentication: true` in the helper to require ML-DSA handshake signatures. Supply a compatible certificate and private key on endpoints that authenticate with a certificate. Use hostname verification and a trust store appropriate for your certificate chain. For mutual TLS, configure server-side `requestCert: true` and `rejectUnauthorized: true` and install the client trust anchors. A policy for certificate chain signatures, plus non-Node termination points, QUIC, and SSH, needs separate configuration.
+
 ## Associated data
 
 `EncryptionPlugin`, `PostQuantumEncryptionPlugin`, and `KmsEncryptionPlugin` accept an optional `associatedData` byte array up to 64 KiB. Use it to bind encrypted data to application-owned context such as a tenant or record ID. Derive those bytes from trusted context on both sides and use a consistent encoding. The plugin binds a domain-separated digest at construction and the encrypted packet carries no copy of the metadata. For record-specific context, configure the plugin with the expected record's bytes.

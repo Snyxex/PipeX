@@ -149,6 +149,7 @@ export class StreamController {
    * await pipeline(objectSource, engine.stream.pack(), tcpSocket);
    */
   pack(options: OperationOptions = {}): Duplex {
+    this.#engine.assertSerializationAllowed();
     const signal = this.#engine.createOperationSignal(options);
     throwIfAborted(signal);
     const requestId = this.#engine.startRequest({ operation: 'pack' });
@@ -188,6 +189,7 @@ export class StreamController {
    * await pipeline(tcpSocket, engine.stream.unpack(), objectDestination);
    */
   unpack(options: OperationOptions = {}): Duplex {
+    this.#engine.assertSerializationAllowed();
     const signal = this.#engine.createOperationSignal(options);
     throwIfAborted(signal);
     const requestId = this.#engine.startRequest({ operation: 'unpack' });
