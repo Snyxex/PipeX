@@ -50,7 +50,7 @@ assert.equal(inspectEncryptionEnvelope(classicRecord.result.data)?.format, 'PXAE
 assert.deepEqual(await readRecord(classicRecipient, classicRecord), plaintext);
 console.log('Classic recipient still exchanges PXAE data.');
 
-for (const algorithm of ['ML-KEM-768', 'MLKEM768-X25519']) {
+for (const algorithm of ['ML-KEM-512', 'ML-KEM-768', 'ML-KEM-1024', 'MLKEM768-X25519']) {
   if (!supportsPostQuantumEncryption(algorithm)) {
     console.log(`${algorithm} is unavailable on this runtime.`);
     continue;

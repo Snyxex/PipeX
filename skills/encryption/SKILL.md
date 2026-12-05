@@ -13,7 +13,9 @@ Use EncryptionPlugin from '@snyxex/pipex'; README demonstrates { algorithm: 'aes
 
 Use `PostQuantumEncryptionPlugin` with `ML-KEM-768` for pure post-quantum encapsulation or `MLKEM768-X25519` for hybrid X-Wing. Check `supportsPostQuantumEncryption(algorithm)` before configuring the suite. Supply a trusted recipient WebCrypto public key to encrypt or its private key to decrypt. Treat `inspectEncryptionEnvelope(data)` as diagnostics and select keys and algorithms through trusted application configuration. Use identical `associatedData` bytes on write and read to bind ciphertext to application context.
 
-For detached RSA-PSS signatures over exact file bytes, call `signFile(input, privateKey, allowedRoot)` and `verifyFileSignature(input, signature, publicKey, allowedRoot)`. Retrieve the public key from a trusted source.
+The plugin also accepts `ML-KEM-512` and `ML-KEM-1024`. Choose the same suite on both sides.
+
+Call `signFile(input, privateKey, allowedRoot)` and `verifyFileSignature(input, signature, publicKey, allowedRoot)` with ML-DSA or SLH-DSA key objects for post-quantum file signatures. RSA key objects preserve RSA-PSS compatibility. Retrieve the verifier key from a trusted source. See [file signatures](../../docs/security.md#file-signatures).
 
 ## Verification
 Inspect the checked-out source and relevant tests before proposing code. Prefer the public API, document assumptions, and do not claim tests passed unless executed.

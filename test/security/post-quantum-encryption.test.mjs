@@ -11,7 +11,7 @@ import { PostQuantumEncryptionPlugin as EncryptionExport } from '../../dist/encr
 
 const { subtle } = webcrypto;
 const context = { requestId: 'post-quantum-test', timestamp: 0, metadata: {} };
-const suites = ['ML-KEM-768', 'MLKEM768-X25519'];
+const suites = ['ML-KEM-512', 'ML-KEM-768', 'ML-KEM-1024', 'MLKEM768-X25519'];
 const keys = algorithm => subtle.generateKey(algorithm, false, ['encapsulateBits', 'decapsulateBits']);
 const compatibility = JSON.parse(await readFile(new URL('../fixtures/encryption-compatibility.json', import.meta.url), 'utf8'));
 const split = bytes => Array.from({ length: Math.ceil(bytes.length / 17) }, (_, index) =>
@@ -31,7 +31,7 @@ async function collect(engine, chunks, reverse = false, options) {
 }
 
 if (process.env.PIPEX_REQUIRE_POST_QUANTUM === '1') {
-  test('the CI runtime must provide both native KEM suites', () => {
+  test('the CI runtime must provide all four native KEM suites', () => {
     for (const algorithm of suites) {
       assert.ok(supports(algorithm), `${process.version} must support ${algorithm} for this CI stage`);
     }
@@ -46,7 +46,7 @@ for (const algorithm of suites) {
     }
   });
 
-  test(`${algorithm} reads the fixed PXKQ v1 packet in binary and fragmented streams`, { skip: !supports(algorithm) }, async () => {
+  if (compatibility.pxkq.packets[algorithm]) test(`${algorithm} reads the fixed PXKQ v1 packet in binary and fragmented streams`, { skip: !supports(algorithm) }, async () => {
     const { testSeedBytes, testSeedFill, packet } = compatibility.pxkq.packets[algorithm];
     const privateKey = await subtle.importKey(
       'raw-seed', Buffer.alloc(testSeedBytes, testSeedFill), algorithm, false, ['decapsulateBits'],
@@ -128,7 +128,7 @@ for (const algorithm of suites) {
     const { publicKey } = await keys(algorithm);
     const plugin = new PostQuantumEncryptionPlugin({ algorithm, publicKey });
     const stream = plugin.createStream('compress', {
-      ...context, signal: new AbortController().signal, limits: new DataEngine({ maxOutputBytes: 1200 }).limits,
+      ...context, signal: new AbortController().signal, limits: new DataEngine({ maxOutputBytes: 1000 }).limits,
     });
     const completion = finished(stream, { cleanup: true });
     stream.resume();

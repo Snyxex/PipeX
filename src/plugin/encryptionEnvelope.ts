@@ -14,6 +14,8 @@ export const PXKQ = { magic: Buffer.from('PXKQ'), version: 1, prefixBytes: 6 } a
 export const POST_QUANTUM_SUITES = {
   'ML-KEM-768': { id: 1, ciphertextBytes: 1088 },
   'MLKEM768-X25519': { id: 2, ciphertextBytes: 1120 },
+  'ML-KEM-512': { id: 3, ciphertextBytes: 768 },
+  'ML-KEM-1024': { id: 4, ciphertextBytes: 1568 },
 } as const;
 export type PostQuantumEncryptionAlgorithm = keyof typeof POST_QUANTUM_SUITES;
 
