@@ -210,6 +210,15 @@ Also exported: `BenchmarkPlugin`, `ValidationPlugin`, `Plugins`, and plugin opti
 
 Supply at least one key. Node.js added native ML-KEM in 24.7 and the hybrid suites in 24.22 and 26.10 on their respective release lines. The plugin checks runtime availability when constructed. Reverse checks the configured suite before decapsulation. The plugin uses the same wire format across binary and streaming operations.
 
+### Encryption diagnostics
+
+The package root and `@snyxex/pipex/encryption` export the following functions.
+
+- `supportsPostQuantumEncryption(algorithm: PostQuantumEncryptionAlgorithm): boolean` reports whether the current runtime exposes encapsulation and decapsulation for the requested suite.
+- `inspectEncryptionEnvelope(data: Uint8Array): EncryptionEnvelopeInfo | undefined` classifies a supported `PXAE`, `PXKM`, or `PXKQ` header and returns `format`, `version`, and `algorithm`. For `PXKQ`, `algorithm` is the KEM suite. Unknown or unversioned data, unsupported header versions, and incomplete headers return `undefined`.
+
+Inspection reads header metadata and works without encryption keys or PQ runtime support. Use it for diagnostics. The application selects the encryption policy and the recipient key from trusted configuration. Successful decryption establishes authenticity.
+
 ### KMS contract
 
 ```ts

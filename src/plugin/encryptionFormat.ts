@@ -11,8 +11,9 @@ import { Transform, type TransformCallback } from 'node:stream';
 import { AuthenticationError, InvalidKeyError } from '../core/errors.js';
 import { DEFAULT_LIMITS, pluginInputLimit, pluginOutputLimit } from '../core/resourceLimits.js';
 import type { ProcessorContext, StreamPluginContext } from '../core/types.js';
+import { PXAE, PXAE_ALGORITHMS, type EncryptionAlgorithm } from './encryptionEnvelope.js';
 
-export type EncryptionAlgorithm = 'aes-256-gcm' | 'chacha20-poly1305';
+export type { EncryptionAlgorithm } from './encryptionEnvelope.js';
 
 export interface EncryptionFormatOptions {
   readonly algorithm: EncryptionAlgorithm;
@@ -25,9 +26,7 @@ export interface EncryptionFormatOptions {
 
 type LimitContext = Pick<ProcessorContext | StreamPluginContext, 'limits'>;
 
-const MAGIC = Buffer.from('PXAE');
-const VERSION = 1;
-const GLOBAL_HEADER_LENGTH = 28;
+const { magic: MAGIC, version: VERSION, headerBytes: GLOBAL_HEADER_LENGTH } = PXAE;
 const FRAME_HEADER_LENGTH = 13;
 const TAG_LENGTH = 16;
 const FRAME_OVERHEAD = FRAME_HEADER_LENGTH + TAG_LENGTH;
@@ -40,11 +39,6 @@ const ALGORITHM_IDS: Record<EncryptionAlgorithm, number> = {
   'aes-256-gcm': 1,
   'chacha20-poly1305': 2,
 };
-const ID_TO_ALGORITHM: Record<number, EncryptionAlgorithm> = {
-  1: 'aes-256-gcm',
-  2: 'chacha20-poly1305',
-};
-
 interface FormatLimits {
   readonly maxInputBytes: number;
   readonly maxOutputBytes: number;
@@ -131,7 +125,7 @@ function parseHeader(header: Buffer, limits: FormatLimits): ParsedHeader {
     throw new Error('[PipeX] Decryption failed: invalid framed header');
   }
   if (header.readUInt8(4) !== VERSION) throw new Error('[PipeX] Decryption failed: unsupported format version');
-  const algorithm = ID_TO_ALGORITHM[header.readUInt8(5)];
+  const algorithm = PXAE_ALGORITHMS[header.readUInt8(5)];
   if (!algorithm || header.readUInt16BE(6) !== 0) throw new Error('[PipeX] Decryption failed: invalid framed header');
   const frameSizeBytes = header.readUInt32BE(8);
   if (frameSizeBytes < 1 || frameSizeBytes > limits.maxFrameBytes - FRAME_OVERHEAD) {
@@ -218,7 +212,7 @@ function decryptLegacy(data: Buffer, key: Buffer, limits: FormatLimits): Buffer 
   if (data.length - LEGACY_HEADER_LENGTH > limits.maxOutputBytes) {
     throw new Error(`[PipeX] Decryption output exceeds ${limits.maxOutputBytes} bytes`);
   }
-  const algorithm = ID_TO_ALGORITHM[data.readUInt8(0)];
+  const algorithm = PXAE_ALGORITHMS[data.readUInt8(0)];
   if (!algorithm) throw new Error('[PipeX] Decryption failed: unknown legacy algorithm');
   const decipher = createDecipheriv(algorithm, key, data.subarray(1, 13), { authTagLength: TAG_LENGTH } as any) as DecipherGCM;
   decipher.setAuthTag(data.subarray(13, LEGACY_HEADER_LENGTH));

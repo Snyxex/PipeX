@@ -6,13 +6,12 @@ import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { finished, pipeline } from 'node:stream/promises';
 import test from 'node:test';
-import { DataEngine, PostQuantumEncryptionPlugin } from '../../dist/index.mjs';
+import { DataEngine, PostQuantumEncryptionPlugin, supportsPostQuantumEncryption as supports } from '../../dist/index.mjs';
 import { PostQuantumEncryptionPlugin as EncryptionExport } from '../../dist/encryption.mjs';
 
 const { subtle } = webcrypto;
 const context = { requestId: 'post-quantum-test', timestamp: 0, metadata: {} };
 const suites = ['ML-KEM-768', 'MLKEM768-X25519'];
-const supports = algorithm => subtle.constructor.supports?.('generateKey', algorithm) === true;
 const keys = algorithm => subtle.generateKey(algorithm, false, ['encapsulateBits', 'decapsulateBits']);
 const compatibility = JSON.parse(await readFile(new URL('../fixtures/encryption-compatibility.json', import.meta.url), 'utf8'));
 const split = bytes => Array.from({ length: Math.ceil(bytes.length / 17) }, (_, index) =>

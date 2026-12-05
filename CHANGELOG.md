@@ -4,7 +4,11 @@ Changes are documented here for users and downstream maintainers. Versioned rele
 
 ## Unreleased
 
+## 1.1.0
+
 - Added recipient-key encryption for binary data, streams, and files using either ML-KEM-768 or the X-Wing hybrid suite on supported Node.js runtimes.
+- Added runtime support checks and header inspection for encrypted data.
+- Added a runnable rolling-upgrade and key-rotation example. Compatibility tests cover previously written classic and post-quantum packets.
 
 ## 1.0.4
 

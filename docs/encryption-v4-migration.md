@@ -52,3 +52,5 @@ complete only when the authenticated final frame and stream completion succeed.
 4. Retain the reader and key for each format you still store. When rotating keys, track the key version in trusted application metadata and keep older decryption keys available until their records have been migrated.
 
 Existing PipeX versions can continue exchanging their original ciphertext with upgraded clients. Reading a new `PXKQ` message requires a PQ-capable reader configured for its suite.
+
+The [executable example](../examples/encryption-rollout.mjs) demonstrates classic and PQ recipients in the same process, explicit key-version routing, and decryption of records written before and after rotation. Build the project and run `npm run test:examples`. The example exercises every PQ suite supported by its Node.js runtime.

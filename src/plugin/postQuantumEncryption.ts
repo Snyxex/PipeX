@@ -6,6 +6,7 @@ import { throwIfAborted } from '../core/operations.js';
 import { BasePlugin } from '../core/plugin.js';
 import { DEFAULT_LIMITS, pluginInputLimit, pluginOutputLimit } from '../core/resourceLimits.js';
 import type { ProcessorContext, StreamPluginContext } from '../core/types.js';
+import { POST_QUANTUM_SUITES as SUITES, PXKQ, type PostQuantumEncryptionAlgorithm } from './encryptionEnvelope.js';
 import {
   createDecryptionStream,
   createEncryptionStream,
@@ -15,17 +16,11 @@ import {
   type EncryptionFormatOptions,
 } from './encryptionFormat.js';
 
-const SUITES = {
-  'ML-KEM-768': { id: 1, ciphertextBytes: 1088 },
-  'MLKEM768-X25519': { id: 2, ciphertextBytes: 1120 },
-} as const;
-const MAGIC = Buffer.from('PXKQ');
-const VERSION = 1;
-const PREFIX_BYTES = MAGIC.length + 2;
+const { magic: MAGIC, version: VERSION, prefixBytes: PREFIX_BYTES } = PXKQ;
 const STREAM_CHUNK_BYTES = 64 * 1024;
 const { subtle } = webcrypto;
 
-export type PostQuantumEncryptionAlgorithm = keyof typeof SUITES;
+export type { PostQuantumEncryptionAlgorithm } from './encryptionEnvelope.js';
 export type PostQuantumEncryptionOptions = {
   readonly algorithm: PostQuantumEncryptionAlgorithm;
   readonly frameSizeBytes?: number;
@@ -35,6 +30,14 @@ export type PostQuantumEncryptionOptions = {
 );
 
 type EncryptionContext = ProcessorContext | StreamPluginContext;
+
+/** Reports whether the current runtime exposes both operations for this KEM. */
+export function supportsPostQuantumEncryption(algorithm: PostQuantumEncryptionAlgorithm): boolean {
+  if (!Object.hasOwn(SUITES, algorithm)) return false;
+  const subtleClass = subtle.constructor as { supports?: (operation: string, algorithm: string) => boolean };
+  return subtleClass.supports?.('encapsulateBits', algorithm) === true
+    && subtleClass.supports('decapsulateBits', algorithm);
+}
 
 function assertKey(key: webcrypto.CryptoKey, algorithm: PostQuantumEncryptionAlgorithm, role: 'public' | 'private'): void {
   const usage = role === 'public' ? 'encapsulateBits' : 'decapsulateBits';
@@ -91,8 +94,7 @@ export class PostQuantumEncryptionPlugin extends BasePlugin {
     if (!algorithm || !Object.hasOwn(SUITES, algorithm)) {
       throw new UnsupportedAlgorithmError({ transformName: 'post-quantum-encryption', stage: 'configuration' });
     }
-    const subtleClass = subtle.constructor as { supports?: (operation: string, algorithm: string) => boolean };
-    if (!subtleClass.supports?.('encapsulateBits', algorithm) || !subtleClass.supports('decapsulateBits', algorithm)) {
+    if (!supportsPostQuantumEncryption(algorithm)) {
       throw new EncryptionError('[PipeX] Post-quantum encryption requires Node.js WebCrypto KEM support');
     }
     const { publicKey, privateKey, frameSizeBytes } = options;

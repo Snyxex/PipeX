@@ -17,8 +17,8 @@ Maintainers will assess reports on a best-effort basis, coordinate a fix and dis
 | Release | Security maintenance |
 | --- | --- |
 | `main` | Active development and security patches |
-| Latest stable `1.0.x` | Best-effort updates for confirmed issues |
-| Older versions | No guaranteed backports |
+| `1.1.x` | Active stable line. Best-effort updates for confirmed issues. |
+| `1.0.x` and earlier | Unsupported |
 
 Node.js 22, 24 and 26 are the project's CI targets; Node.js 22 is the minimum package runtime.
 

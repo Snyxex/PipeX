@@ -201,6 +201,10 @@ The same plugin supports `stream.pipe()`, `file.process()`, and `file.reverse()`
 
 For a mixed deployment, keep using the existing encryption plugin for recipients on older PipeX versions and enable the new plugin for recipients provisioned for the selected KEM suite. See the [rolling upgrade guide](docs/encryption-v4-migration.md#rolling-out-post-quantum-encryption).
 
+Use `supportsPostQuantumEncryption(algorithm)` to check the selected mode at startup. Use `inspectEncryptionEnvelope(data)` to identify a recognized header for diagnostics. Configure the recipient's mode and key through your application's trusted configuration.
+
+Run the [rolling upgrade and key rotation example](examples/encryption-rollout.mjs) from the built checkout with `npm run test:examples`.
+
 ### Plugin lifecycle
 
 Register with `engine.use(plugin)` in the intended order, or use `DataEngine.fromConfig()` with registered plugin names. Third-party plugins may implement `ProcessorPlugin` or extend `BasePlugin`. Registration validates capability declarations; pipeline configuration cannot change during an active operation. Reverse operations reject pipelines containing non-reversible plugins rather than silently skipping a step.

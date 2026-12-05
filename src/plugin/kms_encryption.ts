@@ -11,6 +11,7 @@ import {
   OperationTimeoutError,
 } from '../core/errors.js';
 import { assertKmsOperation, getKmsProviderCapabilities } from '../core/kmsCapabilities.js';
+import { PXKM } from './encryptionEnvelope.js';
 
 export interface KmsEncryptionOptions {
   kms: KmsProvider;
@@ -19,12 +20,14 @@ export interface KmsEncryptionOptions {
   allowLegacyDecrypt?: boolean;
 }
 
-const IV_LENGTH = 12;
+const {
+  magic: MAGIC,
+  version: FORMAT_VERSION,
+  algorithmId: ALGORITHM_AES_256_GCM,
+  ivBytes: IV_LENGTH,
+  headerBytes: FIXED_HEADER_LENGTH,
+} = PXKM;
 const TAG_LENGTH = 16;
-const MAGIC = Buffer.from('PXKM');
-const FORMAT_VERSION = 1;
-const ALGORITHM_AES_256_GCM = 1;
-const FIXED_HEADER_LENGTH = 4 + 1 + 1 + 2 + 4 + 4 + IV_LENGTH;
 const MAX_TIMER_MS = 0x7fff_ffff;
 
 function abortError(signal: AbortSignal): OperationAbortedError | OperationTimeoutError {
