@@ -1,6 +1,7 @@
 import {
   createCipheriv,
   createDecipheriv,
+  createHash,
   hkdfSync,
   randomBytes,
   type CipherGCM,
@@ -18,7 +19,11 @@ export interface EncryptionFormatOptions {
   readonly key: Buffer;
   readonly frameSizeBytes?: number;
   readonly allowLegacyDecrypt?: boolean;
+  /** Bind an enclosing key-encapsulation header to the framed AEAD key. */
+  readonly keyContext?: Buffer;
 }
+
+type LimitContext = Pick<ProcessorContext | StreamPluginContext, 'limits'>;
 
 const MAGIC = Buffer.from('PXAE');
 const VERSION = 1;
@@ -58,7 +63,7 @@ function assertEncryptionKey(key: Buffer): void {
   if (!Buffer.isBuffer(key) || key.length !== 32) throw new InvalidKeyError();
 }
 
-function limitsFor(context?: ProcessorContext | StreamPluginContext): FormatLimits {
+function limitsFor(context?: LimitContext): FormatLimits {
   return {
     maxInputBytes: pluginInputLimit(context),
     maxOutputBytes: pluginOutputLimit(context),
@@ -67,17 +72,17 @@ function limitsFor(context?: ProcessorContext | StreamPluginContext): FormatLimi
   };
 }
 
-function resolveFrameSize(options: EncryptionFormatOptions, limits: FormatLimits): number {
-  const capacity = limits.maxFrameBytes - FRAME_OVERHEAD;
-  if (capacity < 1 || limits.maxFrameBytes < GLOBAL_HEADER_LENGTH) {
-    throw new Error(`[PipeX] Encryption frame limit ${limits.maxFrameBytes} bytes is too small`);
+function resolveFrameSize(frameSizeBytes: number | undefined, maxFrameBytes: number): number {
+  const capacity = maxFrameBytes - FRAME_OVERHEAD;
+  if (capacity < 1 || maxFrameBytes < GLOBAL_HEADER_LENGTH) {
+    throw new Error(`[PipeX] Encryption frame limit ${maxFrameBytes} bytes is too small`);
   }
-  const requested = options.frameSizeBytes ?? Math.min(DEFAULT_PLAINTEXT_FRAME_BYTES, capacity);
+  const requested = frameSizeBytes ?? Math.min(DEFAULT_PLAINTEXT_FRAME_BYTES, capacity);
   if (!Number.isSafeInteger(requested) || requested < 1 || requested > 0xffff_ffff) {
     throw new Error('[PipeX] Encryption frameSizeBytes must be a positive 32-bit integer');
   }
   if (requested > capacity) {
-    throw new Error(`[PipeX] Encryption frameSizeBytes exceeds the ${limits.maxFrameBytes}-byte frame limit`);
+    throw new Error(`[PipeX] Encryption frameSizeBytes exceeds the ${maxFrameBytes}-byte frame limit`);
   }
   return requested;
 }
@@ -89,6 +94,18 @@ function encodedLength(plaintextBytes: number, frameSizeBytes: number): number {
 
 function dataFrameCount(plaintextBytes: number, frameSizeBytes: number): number {
   return plaintextBytes === 0 ? 0 : Math.ceil(plaintextBytes / frameSizeBytes);
+}
+
+export function planEncryption(plaintextBytes: number, requestedFrameSize: number | undefined, context?: LimitContext) {
+  const limits = limitsFor(context);
+  if (plaintextBytes > limits.maxInputBytes) throw new Error(`[PipeX] Encryption input exceeds ${limits.maxInputBytes} bytes`);
+  const frameSizeBytes = resolveFrameSize(requestedFrameSize, limits.maxFrameBytes);
+  if (dataFrameCount(plaintextBytes, frameSizeBytes) > limits.maxFrames) {
+    throw new Error(`[PipeX] Encryption frame count exceeds ${limits.maxFrames}`);
+  }
+  const outputLength = encodedLength(plaintextBytes, frameSizeBytes);
+  if (outputLength > limits.maxOutputBytes) throw new Error(`[PipeX] Encryption output exceeds ${limits.maxOutputBytes} bytes`);
+  return { frameSizeBytes, outputLength, limits };
 }
 
 function buildHeader(algorithm: EncryptionAlgorithm, frameSizeBytes: number, salt = randomBytes(16)): Buffer {
@@ -116,9 +133,14 @@ function parseHeader(header: Buffer, limits: FormatLimits): ParsedHeader {
   return { bytes: header, algorithm, frameSizeBytes, salt: header.subarray(12, 28) };
 }
 
-function deriveKey(key: Buffer, header: ParsedHeader): Buffer {
+function deriveKey(options: EncryptionFormatOptions, header: ParsedHeader): Buffer {
   const info = Buffer.from(`PipeX AEAD framed v${VERSION}:${header.algorithm}`, 'utf8');
-  return Buffer.from(hkdfSync('sha256', key, header.salt, info, 32));
+  if (!options.keyContext) return Buffer.from(hkdfSync('sha256', options.key, header.salt, info, 32));
+  if (header.algorithm !== options.algorithm) throw new AuthenticationError();
+  // Hash the full KEM header to stay within Node's fixed HKDF info size limit.
+  const contextDigest = createHash('sha512').update(options.keyContext).digest();
+  const envelopeInfo = Buffer.concat([info, Buffer.from([0]), contextDigest]);
+  return Buffer.from(hkdfSync('sha256', options.key, header.salt, envelopeInfo, 32));
 }
 
 function nonceFor(sequence: bigint): Buffer {
@@ -207,19 +229,12 @@ export function isFramedEncryption(data: Buffer): boolean {
   return data.length >= MAGIC.length && data.subarray(0, MAGIC.length).equals(MAGIC);
 }
 
-export function encryptBuffer(data: Buffer, options: EncryptionFormatOptions, context?: ProcessorContext): Buffer {
+export function encryptBuffer(data: Buffer, options: EncryptionFormatOptions, context?: LimitContext): Buffer {
   assertEncryptionKey(options.key);
-  const limits = limitsFor(context);
-  if (data.length > limits.maxInputBytes) throw new Error(`[PipeX] Encryption input exceeds ${limits.maxInputBytes} bytes`);
-  const frameSizeBytes = resolveFrameSize(options, limits);
-  if (dataFrameCount(data.length, frameSizeBytes) > limits.maxFrames) {
-    throw new Error(`[PipeX] Encryption frame count exceeds ${limits.maxFrames}`);
-  }
-  const outputLength = encodedLength(data.length, frameSizeBytes);
-  if (outputLength > limits.maxOutputBytes) throw new Error(`[PipeX] Encryption output exceeds ${limits.maxOutputBytes} bytes`);
+  const { frameSizeBytes, outputLength, limits } = planEncryption(data.length, options.frameSizeBytes, context);
   const header = buildHeader(options.algorithm, frameSizeBytes);
   const parsed = parseHeader(header, limits);
-  const derivedKey = deriveKey(options.key, parsed);
+  const derivedKey = deriveKey(options, parsed);
   const frames: Buffer[] = [header];
   let sequence = 0n;
   try {
@@ -233,7 +248,7 @@ export function encryptBuffer(data: Buffer, options: EncryptionFormatOptions, co
   }
 }
 
-export function decryptBuffer(data: Buffer, options: EncryptionFormatOptions, context?: ProcessorContext): Buffer {
+export function decryptBuffer(data: Buffer, options: EncryptionFormatOptions, context?: LimitContext): Buffer {
   assertEncryptionKey(options.key);
   const limits = limitsFor(context);
   if (data.length > limits.maxInputBytes) throw new Error(`[PipeX] Decryption input exceeds ${limits.maxInputBytes} bytes`);
@@ -245,7 +260,7 @@ export function decryptBuffer(data: Buffer, options: EncryptionFormatOptions, co
   }
   if (data.length < GLOBAL_HEADER_LENGTH) throw new Error('[PipeX] Decryption failed: incomplete framed header');
   const header = parseHeader(data.subarray(0, GLOBAL_HEADER_LENGTH), limits);
-  const derivedKey = deriveKey(options.key, header);
+  const derivedKey = deriveKey(options, header);
   const plaintext: Buffer[] = [];
   let plaintextBytes = 0;
   let position = GLOBAL_HEADER_LENGTH;
@@ -296,14 +311,12 @@ export function decryptBuffer(data: Buffer, options: EncryptionFormatOptions, co
   }
 }
 
-export function createEncryptionStream(options: EncryptionFormatOptions, context?: StreamPluginContext): Transform {
+export function createEncryptionStream(options: EncryptionFormatOptions, context?: LimitContext): Transform {
   assertEncryptionKey(options.key);
-  const limits = limitsFor(context);
-  const frameSizeBytes = resolveFrameSize(options, limits);
-  if (encodedLength(0, frameSizeBytes) > limits.maxOutputBytes) throw new Error(`[PipeX] Encryption output exceeds ${limits.maxOutputBytes} bytes`);
+  const { frameSizeBytes, limits } = planEncryption(0, options.frameSizeBytes, context);
   const header = buildHeader(options.algorithm, frameSizeBytes);
   const parsed = parseHeader(header, limits);
-  const derivedKey = deriveKey(options.key, parsed);
+  const derivedKey = deriveKey(options, parsed);
   let pending = Buffer.alloc(frameSizeBytes);
   let pendingBytes = 0;
   let inputBytes = 0;
@@ -362,7 +375,7 @@ export function createEncryptionStream(options: EncryptionFormatOptions, context
   });
 }
 
-export function createDecryptionStream(options: EncryptionFormatOptions, context?: StreamPluginContext): Transform {
+export function createDecryptionStream(options: EncryptionFormatOptions, context?: LimitContext): Transform {
   assertEncryptionKey(options.key);
   const limits = limitsFor(context);
   let format: 'unknown' | 'framed' | 'legacy' = 'unknown';
@@ -399,7 +412,7 @@ export function createDecryptionStream(options: EncryptionFormatOptions, context
         offset += copied;
         if (globalHeaderBytes === GLOBAL_HEADER_LENGTH) {
           parsedHeader = parseHeader(globalHeader, limits);
-          derivedKey = deriveKey(options.key, parsedHeader);
+          derivedKey = deriveKey(options, parsedHeader);
         }
         continue;
       }

@@ -4,6 +4,8 @@ Changes are documented here for users and downstream maintainers. Versioned rele
 
 ## Unreleased
 
+- Added recipient-key encryption for binary data, streams, and files using either ML-KEM-768 or the X-Wing hybrid suite on supported Node.js runtimes.
+
 ## 1.0.4
 
 - Updated runtime dependencies and the TypeScript, bundler, and npm toolchain. Added coverage for MessagePack data written by the previous version.

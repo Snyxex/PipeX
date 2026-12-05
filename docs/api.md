@@ -173,6 +173,7 @@ new EncryptionPlugin(options: {
   frameSizeBytes?: number;
   allowLegacyDecrypt?: boolean;
 });
+new PostQuantumEncryptionPlugin(options: PostQuantumEncryptionOptions);
 new HashingPlugin(options: { algorithm: 'sha256' | 'sha512'; secret: string });
 new WorkerPoolPlugin(options: {
   filename: string | URL;
@@ -195,6 +196,19 @@ new KmsEncryptionPlugin(options: {
 `CompressionPlugin` rejects unknown compression types and levels outside gzip 0–9/Brotli 0–11. `EncryptionPlugin` rejects non-32-byte keys, unsupported algorithms, and invalid frame/legacy options. `HashingPlugin` requires a secret of at least 16 characters and supports **keyed HMAC**, not a plain digest. `WorkerPoolPlugin` runs caller-owned worker exports, rejects admission beyond bounds, and has `close(options?: {force?: boolean}): Promise<void>`. `KmsEncryptionPlugin` is binary-only and validates provider capabilities.
 
 Also exported: `BenchmarkPlugin`, `ValidationPlugin`, `Plugins`, and plugin option types `CompressionOptions`, `CompressionType`, `EncryptionOptions`, `EncryptionAlgorithm`, `HashingOptions`, `HashAlgorithm`, `WorkerPoolOptions`, `ValidationOptions`, and `KmsEncryptionOptions`.
+
+### Post-quantum encryption options
+
+`PostQuantumEncryptionPlugin`, `PostQuantumEncryptionOptions`, and `PostQuantumEncryptionAlgorithm` are exported from the package root and `@snyxex/pipex/encryption`. The built-in configuration name is `post-quantum-encryption`. Use a live JavaScript configuration object for WebCrypto keys.
+
+| Option | Value |
+| --- | --- |
+| `algorithm` | `ML-KEM-768` or `MLKEM768-X25519`. Both peers configure the same suite. |
+| `publicKey` | Recipient WebCrypto `CryptoKey` with `encapsulateBits` usage. Required to encrypt. |
+| `privateKey` | Recipient WebCrypto `CryptoKey` with `decapsulateBits` usage. Required to decrypt. |
+| `frameSizeBytes` | Optional write-side plaintext frame size. Defaults to at most 64 KiB, subject to engine limits. |
+
+Supply at least one key. Node.js added native ML-KEM in 24.7 and the hybrid suites in 24.22 and 26.10 on their respective release lines. The plugin checks runtime availability when constructed. Reverse checks the configured suite before decapsulation. The plugin uses the same wire format across binary and streaming operations.
 
 ### KMS contract
 

@@ -8,6 +8,7 @@ This document covers the cryptographic boundary of `@snyxex/pipex`. It is not an
 | --- | --- | --- |
 | `EncryptionPlugin` | AES-256-GCM | 16-byte AEAD tag for each framed record and an authenticated final frame |
 | `EncryptionPlugin` | ChaCha20-Poly1305 | 16-byte AEAD tag for each framed record and an authenticated final frame |
+| `PostQuantumEncryptionPlugin` | ML-KEM-768 or X-Wing with framed AES-256-GCM | Envelope and frame authentication with the recipient's encapsulated key |
 | `KmsEncryptionPlugin` | AES-256-GCM envelope encryption | 16-byte AEAD tag, using the KMS provider's generated data key |
 | `HashingPlugin` | HMAC-SHA-256 and HMAC-SHA-512 | Keyed integrity, **not confidentiality** |
 
@@ -22,6 +23,14 @@ The current PXAE framed writer generates a 16-byte random salt with Node.js `ran
 The legacy unversioned v3 reader is **disabled by default in this hardening branch**. Set `allowLegacyDecrypt: true` only for a controlled migration, then disable it again. Legacy decryption may buffer an entire input up to configured byte limits. The writer always produces the modern framed format.
 
 The KMS plugin obtains a plaintext/wrapped data key from the caller's KMS provider, generates a fresh 12-byte random IV via `randomBytes()`, and attempts to zero plaintext data-key buffers after use. KMS provider security, IAM policy, key rotation, and availability are the application operator's responsibility.
+
+## Recipient-key encryption
+
+The recipient encryption plugin uses [ML-KEM-768 (FIPS 203)](https://csrc.nist.gov/pubs/fips/203/final) or the [X-Wing hybrid suite](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/), exposed by Node.js as `MLKEM768-X25519`. These WebCrypto APIs are [under active development in Node.js](https://nodejs.org/download/release/v24.22.2/docs/api/webcrypto.html#modern-algorithms-in-the-web-cryptography-api).
+
+Each message gets a fresh KEM shared secret. The `PXKQ` v1 prefix contains the four-byte magic, one-byte version, one-byte suite ID, and the fixed-length KEM ciphertext. Suite 1 uses 1,088 bytes and suite 2 uses 1,120 bytes of KEM ciphertext. AES-256-GCM frames follow the prefix. Their HKDF context includes a SHA-512 digest of the complete prefix. Readers require the configured version and suite before they decapsulate, and they require the authenticated final frame. Existing PXAE and KMS records keep their own readers.
+
+Verify the recipient's public key through a trusted channel. Anyone with that public key can encrypt a message to the recipient. The application supplies sender authentication, key selection and rotation, and replay protection. Use separate recipient keys for the two suites. Treat plaintext from streaming reads as incomplete until final authentication succeeds.
 
 ## Failure behavior
 

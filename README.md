@@ -169,6 +169,7 @@ The `reverse` argument is `true` when decoding. Serialization-only stream adapte
 | --- | --- | --- |
 | `CompressionPlugin` | Gzip/Brotli transformations | Reversible; native streaming |
 | `EncryptionPlugin` | AES-256-GCM / ChaCha20-Poly1305 | Reversible authenticated frames |
+| `PostQuantumEncryptionPlugin` | ML-KEM-768 or hybrid X-Wing key encapsulation with AES-256-GCM | Binary, stream, and file operations using Node's WebCrypto KEM support |
 | `HashingPlugin` | HMAC-SHA-256 / HMAC-SHA-512 | Appends and verifies a keyed digest |
 | `BenchmarkPlugin` | Processing metrics | Observes transformation timings |
 | `ValidationPlugin` | Application schema validation | Integrates Zod |
@@ -176,6 +177,27 @@ The `reverse` argument is `true` when decoding. Serialization-only stream adapte
 | `KmsEncryptionPlugin` | Envelope encryption using caller-supplied KMS | Binary-only; needs KMS provider |
 
 The `Plugins` object exposes these constructors under their shortened names, e.g. `Plugins.Compression`.
+
+### Post-quantum encryption
+
+Select `ML-KEM-768` for post-quantum key encapsulation (Node.js 24.7+) or `MLKEM768-X25519` for the hybrid X-Wing suite (Node.js 24.22+ on the 24 line or 26.10+ on the 26 line). The runtime must provide the selected WebCrypto KEM. This example generates an in-memory recipient key pair. Use your application's trusted key distribution and storage for persistent data.
+
+```ts
+import { webcrypto } from 'node:crypto';
+import { DataEngine, PostQuantumEncryptionPlugin } from '@snyxex/pipex';
+
+const algorithm = 'MLKEM768-X25519';
+const { publicKey, privateKey } = await webcrypto.subtle.generateKey(
+  algorithm, false, ['encapsulateBits', 'decapsulateBits'],
+);
+const sender = new DataEngine().use(new PostQuantumEncryptionPlugin({ algorithm, publicKey }));
+const recipient = new DataEngine().use(new PostQuantumEncryptionPlugin({ algorithm, privateKey }));
+
+const encrypted = await sender.binary.run(Buffer.from('confidential'));
+const restored = await recipient.binary.undo(encrypted, { expectedType: 'buffer' });
+```
+
+The same plugin supports `stream.pipe()`, `file.process()`, and `file.reverse()`. See the [security model](docs/security.md#recipient-key-encryption) for key handling, compatibility, and stream finalization.
 
 ### Plugin lifecycle
 
