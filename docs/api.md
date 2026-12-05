@@ -1,6 +1,6 @@
 # PipeX public API reference
 
-This reference describes the source exports of `@snyxex/pipex` at **1.1.0**. Signatures are adapted from the TypeScript source for readability. Follow the published `.d.mts` declarations for complete type inference. Import these APIs from `@snyxex/pipex`. The package also provides `@snyxex/pipex/plugins/kms` for KMS consumers.
+This reference describes the source exports of `@snyxex/pipex` at **1.1.1**. Signatures are adapted from the TypeScript source for readability. Follow the published `.d.mts` declarations for complete type inference. Import these APIs from `@snyxex/pipex`. The package also provides `@snyxex/pipex/plugins/kms` for KMS consumers.
 
 ## Entry points and results
 
