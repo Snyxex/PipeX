@@ -63,6 +63,13 @@ function assertEncryptionKey(key: Buffer): void {
   if (!Buffer.isBuffer(key) || key.length !== 32) throw new InvalidKeyError();
 }
 
+function allowsLegacyDecryption(options: EncryptionFormatOptions, preserveStreamDefault = false): boolean {
+  // PXKQ always requires framed authentication. Keep the historical PXAE
+  // binary and streaming defaults only when the caller leaves the policy unset.
+  return options.keyContext === undefined && (options.allowLegacyDecrypt === true
+    || (preserveStreamDefault && options.allowLegacyDecrypt === undefined));
+}
+
 function limitsFor(context?: LimitContext): FormatLimits {
   return {
     maxInputBytes: pluginInputLimit(context),
@@ -255,7 +262,7 @@ export function decryptBuffer(data: Buffer, options: EncryptionFormatOptions, co
   // Legacy packets always start with algorithm id 1 or 2. Reserve the magic
   // prefix byte so truncated framed packets cannot be misclassified as legacy.
   if (data.length === 0 || (!isFramedEncryption(data) && data.readUInt8(0) !== MAGIC.readUInt8(0))) {
-    if (options.allowLegacyDecrypt !== true) throw new Error('[PipeX] Decryption failed: legacy format disabled');
+    if (!allowsLegacyDecryption(options)) throw new Error('[PipeX] Decryption failed: legacy format disabled');
     return decryptLegacy(data, options.key, limits);
   }
   if (data.length < GLOBAL_HEADER_LENGTH) throw new Error('[PipeX] Decryption failed: incomplete framed header');
@@ -471,7 +478,7 @@ export function createDecryptionStream(options: EncryptionFormatOptions, context
         if (input.length === 0) return callback();
         if (format === 'unknown') {
           format = input.readUInt8(0) === MAGIC.readUInt8(0) ? 'framed' : 'legacy';
-          if (format === 'legacy' && options.allowLegacyDecrypt === false) throw new Error('[PipeX] Decryption failed: legacy format disabled');
+          if (format === 'legacy' && !allowsLegacyDecryption(options, true)) throw new Error('[PipeX] Decryption failed: legacy format disabled');
         }
         if (format === 'legacy') legacyChunks.push(input);
         else consumeFramed(input, this);

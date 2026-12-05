@@ -77,7 +77,7 @@ pipeline {
             npm --version
             npm ci --ignore-scripts --no-audit --no-fund
             export PIPEX_JUNIT_DIR="$WORKSPACE/.artifacts/junit/node26"
-            npm run quality:ci
+            PIPEX_REQUIRE_POST_QUANTUM=1 npm run quality:ci
           '
         '''
       }
@@ -119,7 +119,7 @@ pipeline {
             npm --version
             npm ci --ignore-scripts --no-audit --no-fund
             export PIPEX_JUNIT_DIR="$WORKSPACE/.artifacts/junit/node24"
-            npm run quality:ci
+            PIPEX_REQUIRE_POST_QUANTUM=1 npm run quality:ci
           '
         '''
       }

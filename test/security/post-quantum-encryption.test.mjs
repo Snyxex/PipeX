@@ -14,6 +14,7 @@ const context = { requestId: 'post-quantum-test', timestamp: 0, metadata: {} };
 const suites = ['ML-KEM-768', 'MLKEM768-X25519'];
 const supports = algorithm => subtle.constructor.supports?.('generateKey', algorithm) === true;
 const keys = algorithm => subtle.generateKey(algorithm, false, ['encapsulateBits', 'decapsulateBits']);
+const compatibility = JSON.parse(await readFile(new URL('../fixtures/encryption-compatibility.json', import.meta.url), 'utf8'));
 const split = bytes => Array.from({ length: Math.ceil(bytes.length / 17) }, (_, index) =>
   bytes.subarray(index * 17, index * 17 + 17));
 
@@ -30,12 +31,32 @@ async function collect(engine, chunks, reverse = false, options) {
   return Buffer.concat(output);
 }
 
+if (process.env.PIPEX_REQUIRE_POST_QUANTUM === '1') {
+  test('the CI runtime must provide both native KEM suites', () => {
+    for (const algorithm of suites) {
+      assert.ok(supports(algorithm), `${process.version} must support ${algorithm} for this CI stage`);
+    }
+  });
+}
+
 for (const algorithm of suites) {
   test(`${algorithm} is an opt-in encryption export`, () => {
     assert.equal(PostQuantumEncryptionPlugin, EncryptionExport);
     if (!supports(algorithm)) {
       assert.throws(() => new PostQuantumEncryptionPlugin({ algorithm }), /WebCrypto KEM support/);
     }
+  });
+
+  test(`${algorithm} reads the fixed PXKQ v1 packet in binary and fragmented streams`, { skip: !supports(algorithm) }, async () => {
+    const { testSeedBytes, testSeedFill, packet } = compatibility.pxkq.packets[algorithm];
+    const privateKey = await subtle.importKey(
+      'raw-seed', Buffer.alloc(testSeedBytes, testSeedFill), algorithm, false, ['decapsulateBits'],
+    );
+    const plugin = new PostQuantumEncryptionPlugin({ algorithm, privateKey });
+    const ciphertext = Buffer.from(packet, 'base64');
+    const plaintext = Buffer.from(compatibility.plaintext);
+    assert.deepEqual(await plugin.reverse(ciphertext, context), plaintext);
+    assert.deepEqual(await collect(new DataEngine().use(plugin), split(ciphertext), true), plaintext);
   });
 
   test(`${algorithm} works through binary, fragmented streams, and file operations`, { skip: !supports(algorithm) }, async () => {

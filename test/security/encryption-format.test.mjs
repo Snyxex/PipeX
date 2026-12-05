@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createCipheriv, randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import test from 'node:test';
@@ -8,6 +9,7 @@ import { EncryptionPlugin } from '../../dist/index.mjs';
 const GLOBAL_HEADER_BYTES = 28;
 const FRAME_HEADER_BYTES = 13;
 const TAG_BYTES = 16;
+const compatibility = JSON.parse(await readFile(new URL('../fixtures/encryption-compatibility.json', import.meta.url), 'utf8'));
 
 function splitPacket(packet) {
   const frames = [];
@@ -143,12 +145,13 @@ test('declared frame sizes and frame counts are rejected before frame allocation
   assert.equal(encryptedBytesEmitted, 0);
 });
 
-test('legacy v3 packets remain readable only when migration compatibility is enabled', async () => {
+test('legacy v3 readers preserve historical defaults and honor an explicit policy in both modes', async () => {
   const key = randomBytes(32);
   const input = Buffer.from('legacy encrypted payload');
   const legacy = legacyEncrypt(input, key);
   const defaultReader = new EncryptionPlugin({ algorithm: 'aes-256-gcm', key });
   await assert.rejects(defaultReader.reverse(legacy, {}), /legacy format disabled/);
+  assert.deepEqual(await collect(Readable.from([legacy]).pipe(defaultReader.createStream('decompress'))), input);
   const compatible = new EncryptionPlugin({ algorithm: 'aes-256-gcm', key, allowLegacyDecrypt: true });
   assert.deepEqual(await compatible.reverse(legacy, {}), input);
   assert.deepEqual(await collect(Readable.from([...legacy].map(byte => Buffer.from([byte]))).pipe(compatible.createStream('decompress'))), input);
@@ -157,6 +160,17 @@ test('legacy v3 packets remain readable only when migration compatibility is ena
   await assert.rejects(strict.reverse(legacy, {}), /legacy format disabled/);
   await assert.rejects(collect(Readable.from([legacy]).pipe(strict.createStream('decompress'))), /legacy format disabled/);
 });
+
+for (const algorithm of ['aes-256-gcm', 'chacha20-poly1305']) {
+  test(`reads published PipeX 1.0.4 ${algorithm} ciphertext in binary and fragmented streams`, async () => {
+    const plugin = new EncryptionPlugin({ algorithm, key: Buffer.alloc(32, 0x11), allowLegacyDecrypt: false });
+    const packet = Buffer.from(compatibility.pxae.packets[algorithm], 'base64');
+    const plaintext = Buffer.from(compatibility.plaintext);
+    assert.deepEqual(await plugin.reverse(packet, {}), plaintext);
+    const chunks = [...packet].map(byte => Buffer.from([byte]));
+    assert.deepEqual(await collect(Readable.from(chunks).pipe(plugin.createStream('decompress'))), plaintext);
+  });
+}
 
 test('truncated framed magic is never reinterpreted as a legacy packet', async () => {
   const plugin = new EncryptionPlugin({ algorithm: 'aes-256-gcm', key: randomBytes(32) });

@@ -385,7 +385,8 @@ These classes reject unsupported operations, invalid capabilities, deadlines, ca
 ## Versioning and format compatibility
 
 - The file/stream serialization-only manifest currently uses `__pipex_v: 1`.
-- EncryptionPlugin 4 writes the versioned `PXAE` framed format. Its legacy v3 reader is enabled by default for migration and can be disabled with `allowLegacyDecrypt: false`.
+- EncryptionPlugin 4 writes the versioned `PXAE` framed format. Set `allowLegacyDecrypt` explicitly to enable or disable legacy v3 reads across binary, stream, and file operations. When omitted, binary rejects v3 while stream and file retain their historical reader.
+- PostQuantumEncryptionPlugin writes the versioned `PXKQ` envelope and requires its configured suite. Existing PipeX installations can keep using their existing encryption plugins during a rolling upgrade.
 - The worker stream transport uses `PXWK` v1 frames; incompatible historical unframed streams must be migrated by the old application.
 - The KMS envelope uses the `PXKM` format with an explicit legacy migration option.
 - Persisted transformed data requires the same logical plugin order, compatible formats, and the appropriate keys to reverse.

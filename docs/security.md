@@ -20,7 +20,7 @@ All cryptographic operations use Node.js `node:crypto`. PipeX does not implement
 
 The current PXAE framed writer generates a 16-byte random salt with Node.js `randomBytes()`, derives a fresh per-message encryption key with HKDF-SHA-256, and constructs a 12-byte nonce from the unique frame sequence within that message. The salt/header and frame metadata are authenticated as associated data (AAD). Frame tags are 16 bytes; `decipher.final()` must succeed before the frame plaintext is released. The authenticated final frame detects truncation; reordered, duplicated and malformed frame sequences are rejected. Never assume complete-message success until the stream finishes without error.
 
-The legacy unversioned v3 reader is **disabled by default in this hardening branch**. Set `allowLegacyDecrypt: true` only for a controlled migration, then disable it again. Legacy decryption may buffer an entire input up to configured byte limits. The writer always produces the modern framed format.
+Set `allowLegacyDecrypt: false` to require framed data across binary, stream, and file operations. Use `true` for controlled migrations. If omitted, binary rejects unversioned v3 and stream and file retain their historical v3 reader for existing customers. Legacy decryption may buffer an entire input up to configured byte limits. The writer always emits `PXAE`.
 
 The KMS plugin obtains a plaintext/wrapped data key from the caller's KMS provider, generates a fresh 12-byte random IV via `randomBytes()`, and attempts to zero plaintext data-key buffers after use. KMS provider security, IAM policy, key rotation, and availability are the application operator's responsibility.
 

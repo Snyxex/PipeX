@@ -199,6 +199,8 @@ const restored = await recipient.binary.undo(encrypted, { expectedType: 'buffer'
 
 The same plugin supports `stream.pipe()`, `file.process()`, and `file.reverse()`. See the [security model](docs/security.md#recipient-key-encryption) for key handling, compatibility, and stream finalization.
 
+For a mixed deployment, keep using the existing encryption plugin for recipients on older PipeX versions and enable the new plugin for recipients provisioned for the selected KEM suite. See the [rolling upgrade guide](docs/encryption-v4-migration.md#rolling-out-post-quantum-encryption).
+
 ### Plugin lifecycle
 
 Register with `engine.use(plugin)` in the intended order, or use `DataEngine.fromConfig()` with registered plugin names. Third-party plugins may implement `ProcessorPlugin` or extend `BasePlugin`. Registration validates capability declarations; pipeline configuration cannot change during an active operation. Reverse operations reject pipelines containing non-reversible plugins rather than silently skipping a step.
@@ -282,7 +284,7 @@ engine.stream.pipe(source, destination, reverse?, options?)
 - **Limits:** Input, output, frame, concurrency, and timeout limits protect the host; configure them for the deployment.
 - **KMS:** External providers are supplied by the application; the KMS plugin is binary-only and requires a working `generateDataKey` capability.
 
-**Compatibility:** Version 4 encryption writes framed `PXAE` only. Reading legacy unversioned v3 encrypted data is a temporary migration option (`allowLegacyDecrypt`, default `false`; explicitly enable it only during migration); disable it after migration. Format compatibility is not a promise that all future versions or arbitrary plugin combinations can read every older payload. Keep original plugin configuration and secrets where reversibility is required.
+**Compatibility:** Version 4 encryption writes framed `PXAE` only. Set `allowLegacyDecrypt: true` to read unversioned v3 data during migration, and set it to `false` after migration. If omitted, the binary API rejects v3 and the stream and file APIs retain their historical v3 reader. Keep the original plugin configuration and secrets for data you need to restore.
 
 See [Encryption migration](docs/encryption-v4-migration.md) and [Production security](docs/enterprise.md).
 
