@@ -8,7 +8,7 @@ This document covers the cryptographic boundary of `@snyxex/pipex`. It is not an
 | --- | --- | --- |
 | `EncryptionPlugin` | AES-256-GCM | 16-byte AEAD tag for each framed record and an authenticated final frame |
 | `EncryptionPlugin` | ChaCha20-Poly1305 | 16-byte AEAD tag for each framed record and an authenticated final frame |
-| `PostQuantumEncryptionPlugin` | ML-KEM-768 or X-Wing with framed AES-256-GCM | Envelope and frame authentication with the recipient's encapsulated key |
+| `PostQuantumEncryptionPlugin` | ML-KEM-512, ML-KEM-768, ML-KEM-1024, or X-Wing with framed AES-256-GCM | Envelope and frame authentication with the recipient's encapsulated key |
 | `KmsEncryptionPlugin` | AES-256-GCM envelope encryption | 16-byte AEAD tag, using the KMS provider's generated data key |
 | `HashingPlugin` | HMAC-SHA-256 and HMAC-SHA-512 | Keyed integrity, **not confidentiality** |
 
@@ -26,11 +26,63 @@ The KMS plugin obtains a plaintext/wrapped data key from the caller's KMS provid
 
 ## Recipient-key encryption
 
-The recipient encryption plugin uses [ML-KEM-768 (FIPS 203)](https://csrc.nist.gov/pubs/fips/203/final) or the [X-Wing hybrid suite](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/), exposed by Node.js as `MLKEM768-X25519`. These WebCrypto APIs are [under active development in Node.js](https://nodejs.org/download/release/v24.22.2/docs/api/webcrypto.html#modern-algorithms-in-the-web-cryptography-api).
+The recipient encryption plugin uses one of the three [ML-KEM parameter sets (FIPS 203)](https://csrc.nist.gov/pubs/fips/203/final) or the [X-Wing hybrid suite](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/), exposed by Node.js as `MLKEM768-X25519`. These WebCrypto APIs are [under active development in Node.js](https://nodejs.org/download/release/v24.22.2/docs/api/webcrypto.html#modern-algorithms-in-the-web-cryptography-api).
 
-Each message gets a fresh KEM shared secret. The `PXKQ` v1 prefix contains the four-byte magic, one-byte version, one-byte suite ID, and the fixed-length KEM ciphertext. Suite 1 uses 1,088 bytes and suite 2 uses 1,120 bytes of KEM ciphertext. AES-256-GCM frames follow the prefix. Their HKDF context includes a SHA-512 digest of the complete prefix. Readers require the configured version and suite before they decapsulate, and they require the authenticated final frame. Existing PXAE and KMS records keep their own readers.
+Each message gets a fresh KEM shared secret. The `PXKQ` v1 prefix contains the four-byte magic, one-byte version, one-byte suite ID, and the fixed-length KEM ciphertext. The suite IDs are 1 for ML-KEM-768 (1,088 bytes), 2 for X-Wing (1,120 bytes), 3 for ML-KEM-512 (768 bytes), and 4 for ML-KEM-1024 (1,568 bytes). AES-256-GCM frames follow the prefix. Their HKDF context includes a SHA-512 digest of the complete prefix. Readers require the configured version and suite before they decapsulate, and they require the authenticated final frame. Existing PXAE and KMS records keep their own readers.
 
 Verify the recipient's public key through a trusted channel. Anyone with that public key can encrypt a message to the recipient. The application supplies sender authentication, key selection and rotation, and replay protection. Use separate recipient keys for the two suites. Treat plaintext from streaming reads as incomplete until final authentication succeeds.
+
+## File signatures
+
+Use Node.js 24.8 or newer with native support for the selected key type. The detached signing API accepts ML-DSA-44, ML-DSA-65, ML-DSA-87, and the native SLH-DSA SHA2 and SHAKE parameter sets. The asymmetric key type selects the signing and verification algorithm.
+
+For ML-DSA and SLH-DSA, PipeX streams the exact file bytes through SHA-512 and signs the 64-byte digest using the native signature API with the UTF-8 context `PipeX detached file signature v1 SHA-512`. The output is the raw detached signature. Use the same digest and context when verifying outside PipeX. Store the key identity with trusted application metadata. RSA key objects retain the original RSA-PSS/SHA-256 behavior.
+
+## Requiring post-quantum protection
+
+Set `requirePostQuantum: true` in `DataEngine.fromConfig()` or in the second argument to `new DataEngine(limits, securityOptions)`. Place the built-in post-quantum plugin last in the forward pipeline so the result uses the authenticated PXKQ envelope. The policy rejects classic encryption plugins and the existing KMS plugin, serialization-only calls, and failure sinks that could receive plaintext. Normal limits, cancellation, and trusted plugin configuration still apply. Use a separately configured legacy reader to migrate saved data to a required-PQ destination engine.
+
+```ts
+import { DataEngine, PostQuantumEncryptionPlugin } from '@snyxex/pipex';
+
+const algorithm = 'ML-KEM-768';
+const sender = new DataEngine({}, { requirePostQuantum: true })
+  .use(new PostQuantumEncryptionPlugin({ algorithm, publicKey }));
+const recipient = new DataEngine({}, { requirePostQuantum: true })
+  .use(new PostQuantumEncryptionPlugin({ algorithm, privateKey }));
+
+const packet = await sender.binary.run(Buffer.from('confidential'));
+const restored = await recipient.binary.undo(packet, { expectedType: 'buffer' });
+```
+
+In this example, `publicKey` and `privateKey` are the provisioned recipient's WebCrypto keys. Each endpoint receives only the key it needs. Choose `MLKEM768-X25519` on both endpoints for hybrid encapsulation.
+
+Pass `{ requirePostQuantum: true, signal }` as the last argument to `signFile()` and `verifyFileSignature()` to require an ML-DSA or SLH-DSA key. Choose the expected key through trusted configuration.
+
+```ts
+import { signFile, verifyFileSignature } from '@snyxex/pipex';
+
+const policy = { requirePostQuantum: true };
+const signature = await signFile(inputPath, signingKey, allowedRoot, policy);
+const valid = await verifyFileSignature(inputPath, signature, verificationKey, allowedRoot, policy);
+```
+
+### Transport
+
+Apply transport policy in the TLS, QUIC, or SSH implementation at every connection boundary, including proxy-to-origin links. For hybrid TLS 1.3, select a permitted group from [RFC 10024](https://www.rfc-editor.org/info/rfc10024/) and configure both endpoints to reject connections that cannot negotiate an approved group. Test against a compatible peer and a classical-only peer. Check certificate and peer authentication requirements separately from key establishment. PipeX stream operations apply the payload policy to bytes regardless of the connection carrying them.
+
+For Node TLS, spread `postQuantumTlsOptions()` last into the options passed to `tls.createServer()` and `tls.connect()`. It requires TLS 1.3 and the hybrid `X25519MLKEM768` group, and throws during setup if the runtime cannot configure that group. Set `requirePostQuantumAuthentication: true` in the helper to require ML-DSA handshake signatures. Supply a compatible certificate and private key on endpoints that authenticate with a certificate. Use hostname verification and a trust store appropriate for your certificate chain. For mutual TLS, configure server-side `requestCert: true` and `rejectUnauthorized: true` and install the client trust anchors. A policy for certificate chain signatures, plus non-Node termination points, QUIC, and SSH, needs separate configuration.
+
+```ts
+import { connect, createServer } from 'node:tls';
+import { postQuantumTlsOptions } from '@snyxex/pipex';
+
+const policy = postQuantumTlsOptions({ requirePostQuantumAuthentication: true });
+const server = createServer({ cert: serverCertificate, key: serverKey, ...policy }, handleConnection);
+const client = connect({ host, port, servername: host, ca: trustedCertificates, ...policy });
+```
+
+The policy applies where the connection terminates. Configure the same requirements on a proxy and its origin connection if both hops must meet them.
 
 ## Associated data
 

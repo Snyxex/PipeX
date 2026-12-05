@@ -40,6 +40,7 @@ export class BinaryController {
    * For streaming large datasets use engine.stream or engine.file.pack instead.
    */
   pack(data: unknown): Buffer {
+    this.#engine.assertSerializationAllowed();
     try {
       assertKnownValueByteLimit(
         data,
@@ -61,6 +62,7 @@ export class BinaryController {
    * Deserialise a msgpack Buffer back to T (synchronous).
    */
   unpack<T = unknown>(input: Buffer | Uint8Array): T {
+    this.#engine.assertSerializationAllowed();
     try {
       if (input.byteLength > this.#engine.limits.maxInputBytes) throw new Error('[PipeX] Serialized input exceeds configured limit');
       assertMessagePackFrameLimits(input, this.#engine.limits.maxFrameBytes, 1);
@@ -234,6 +236,7 @@ export class BinaryController {
    * Mirrors what file.pack writes to disk — useful for in-memory transport.
    */
   packWithManifest(data: unknown): Buffer {
+    this.#engine.assertSerializationAllowed();
     if (this.#engine.plugins.length > 0) {
       throw new Error('[PipeX] packWithManifest is serialization-only; use binary.run for plugin transforms');
     }
@@ -259,6 +262,7 @@ export class BinaryController {
    * the pipeline that produced the buffer before consuming data.
    */
   unpackWithManifest<T = unknown>(input: Buffer): { manifest: PipeXManifest; data: T } {
+    this.#engine.assertSerializationAllowed();
     if (input.length > this.#engine.limits.maxInputBytes) throw new Error('[PipeX] Serialized input exceeds configured limit');
     assertMessagePackFrameLimits(
       input,

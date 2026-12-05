@@ -48,6 +48,11 @@ export interface OperationOptions {
   timeoutMs?: number;
 }
 
+export interface EngineSecurityOptions {
+  /** Require built-in post-quantum recipient encryption for data operations. */
+  readonly requirePostQuantum?: boolean;
+}
+
 export interface FileProgress {
   readonly bytesRead: number;
   readonly elapsedMs: number;
@@ -66,7 +71,7 @@ export interface PipelinePreflightOptions {
 }
 
 export type PipelinePreflightIssue =
-  | { readonly code: 'GLOBAL_SCHEMA_UNSUPPORTED' }
+  | { readonly code: 'GLOBAL_SCHEMA_UNSUPPORTED' | 'POST_QUANTUM_ENCRYPTION_REQUIRED' | 'CLASSICAL_ENCRYPTION_FORBIDDEN' }
   | {
     readonly code: 'PLUGIN_CAPABILITY_INVALID' | 'REVERSE_UNSUPPORTED' | 'STREAMING_UNSUPPORTED' | 'NATIVE_STREAMING_REQUIRED';
     readonly plugin: string;
@@ -132,7 +137,7 @@ export interface SchemaRegistry {
   getSchema(subject: string, version?: number): Promise<z.ZodType<any>>;
 }
 
-export interface EngineConfig {
+export interface EngineConfig extends EngineSecurityOptions {
   plugins?: { name: string; options?: unknown }[];
   limits?: Partial<EngineLimits>;
   logger?: Logger;

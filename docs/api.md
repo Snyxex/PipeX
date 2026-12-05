@@ -1,12 +1,12 @@
 # PipeX public API reference
 
-This reference describes the source exports of `@snyxex/pipex` at **1.1.0**. Signatures are adapted from the TypeScript source for readability. Follow the published `.d.mts` declarations for complete type inference. Import these APIs from `@snyxex/pipex`. The package also provides `@snyxex/pipex/plugins/kms` for KMS consumers.
+This reference describes the source exports of `@snyxex/pipex` at **1.1.1**. Signatures are adapted from the TypeScript source for readability. Follow the published `.d.mts` declarations for complete type inference. Import these APIs from `@snyxex/pipex`. The package also provides `@snyxex/pipex/plugins/kms` for KMS consumers.
 
 ## Entry points and results
 
 ```ts
 class DataEngine {
-  constructor(limits?: Partial<EngineLimits>);
+  constructor(limits?: Partial<EngineLimits>, securityOptions?: EngineSecurityOptions);
   static registerPlugin<TOptions>(name: string, pluginClass: PluginConstructor<TOptions>): void;
   static fromConfig(config: EngineConfig): Promise<DataEngine>;
   readonly binary: BinaryController;
@@ -27,6 +27,7 @@ interface EngineResult {
   readonly metrics: { durationMs: number; steps: Record<string, number> };
 }
 interface OperationOptions { signal?: AbortSignal; timeoutMs?: number }
+interface EngineSecurityOptions { readonly requirePostQuantum?: boolean }
 interface BinaryUndoOptions extends OperationOptions { expectedType?: string }
 ```
 
@@ -129,6 +130,8 @@ interface EngineLimits {
 }
 ```
 
+`EngineConfig` accepts the same `requirePostQuantum` setting. With it enabled, `preflight()` reports `POST_QUANTUM_ENCRYPTION_REQUIRED` when the last forward plugin is missing or isn't built-in PQ encryption. It reports `CLASSICAL_ENCRYPTION_FORBIDDEN` for pipelines containing classic encryption or KMS encryption. See [policy configuration and examples](security.md#requiring-post-quantum-protection).
+
 ```ts
 engine.setDlq(stream: Writable): this;
 engine.setLogger(logger: Logger): this;
@@ -220,7 +223,7 @@ Also exported: `BenchmarkPlugin`, `ValidationPlugin`, `Plugins`, and plugin opti
 
 | Option | Value |
 | --- | --- |
-| `algorithm` | `ML-KEM-768` or `MLKEM768-X25519`. Both peers configure the same suite. |
+| `algorithm` | `ML-KEM-512`, `ML-KEM-768`, `ML-KEM-1024`, or `MLKEM768-X25519`. Both peers configure the same suite. |
 | `publicKey` | Recipient WebCrypto `CryptoKey` with `encapsulateBits` usage. Required to encrypt. |
 | `privateKey` | Recipient WebCrypto `CryptoKey` with `decapsulateBits` usage. Required to decrypt. |
 | `frameSizeBytes` | Optional write-side plaintext frame size. Defaults to at most 64 KiB, subject to engine limits. |

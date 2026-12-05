@@ -23,6 +23,7 @@ import type {
   SchemaRegistry,
   EngineConfig
   , EngineLimits
+  , EngineSecurityOptions
   , OperationOptions
   , PipelinePreflightOptions
   , PipelinePreflightIssue
@@ -37,6 +38,9 @@ import { StreamController }     from './controllers/StreamController.js';
 import { safeLogger, safeTracer, observe } from './observability.js';
 import { registerDeadline } from './operations.js';
 import { InvalidPluginCapabilityError } from './errors.js';
+import { EncryptionPlugin } from '../plugin/encryption.js';
+import { KmsEncryptionPlugin } from '../plugin/kms_encryption.js';
+import { PostQuantumEncryptionPlugin } from '../plugin/postQuantumEncryption.js';
 
 const MAX_TIMER_MS = 0x7fff_ffff;
 
@@ -72,7 +76,7 @@ export class DataEngine extends EventEmitter {
    */
   public static async fromConfig(config: EngineConfig): Promise<DataEngine> {
     if (!config || typeof config !== 'object') throw new Error('[PipeX] Configuration must be an object');
-    const engine = new DataEngine(config.limits);
+    const engine = new DataEngine(config.limits, config);
 
     if (config.logger) engine.setLogger(config.logger);
     if (config.tracer) engine.setTracer(config.tracer);
@@ -108,6 +112,7 @@ export class DataEngine extends EventEmitter {
   #dlq?:    Writable;
   #auditLogger?: AuditLogger;
   #limits: Readonly<EngineLimits>;
+  readonly #requirePostQuantum: boolean;
   readonly #activeRequests = new Set<string>();
   readonly #pendingWork = new Map<string, Set<Promise<unknown>>>();
   readonly #finishedRequests = new Set<string>();
@@ -118,8 +123,10 @@ export class DataEngine extends EventEmitter {
   readonly binary: BinaryController;
   readonly stream: StreamController;
 
-  constructor(limits: Partial<EngineLimits> = {}) {
+  constructor(limits: Partial<EngineLimits> = {}, { requirePostQuantum = false }: EngineSecurityOptions = {}) {
     super();
+    if (typeof requirePostQuantum !== 'boolean') throw new TypeError('[PipeX] Invalid requirePostQuantum setting');
+    this.#requirePostQuantum = requirePostQuantum;
     this.#limits = Object.freeze({ ...DEFAULT_LIMITS, ...limits });
     this.#validateLimits(this.#limits);
     this.file   = new FileController(this);
@@ -178,6 +185,7 @@ export class DataEngine extends EventEmitter {
    * @param stream The caller-provided Writable used as a failure sink.
    */
   setDlq(stream: Writable): this {
+    if (this.#requirePostQuantum) throw new Error('[PipeX] Failure sinks are disabled by the post-quantum policy');
     if (!stream || typeof stream.write !== 'function') throw new Error('[PipeX] DLQ must be a writable stream');
     this.#dlq = stream;
     return this;
@@ -345,6 +353,8 @@ export class DataEngine extends EventEmitter {
     }
     const streaming = target !== 'binary';
     const issues: PipelinePreflightIssue[] = [];
+    const policyIssue = this.#postQuantumIssue();
+    if (policyIssue) issues.push({ code: policyIssue });
     if (streaming && this.schema) issues.push({ code: 'GLOBAL_SCHEMA_UNSUPPORTED' });
     const steps = this.#pluginView.map((plugin, index) => ({ plugin, index }));
     if (reverse) steps.reverse();
@@ -368,8 +378,26 @@ export class DataEngine extends EventEmitter {
 
   // ── Request lifecycle (called by controllers) ────────────────────────────────
 
+  #postQuantumIssue() {
+    if (!this.#requirePostQuantum) return undefined;
+    if (this.#pluginView.some(plugin => plugin instanceof EncryptionPlugin || plugin instanceof KmsEncryptionPlugin)) {
+      return 'CLASSICAL_ENCRYPTION_FORBIDDEN';
+    }
+    if (!(this.#pluginView.at(-1) instanceof PostQuantumEncryptionPlugin)) {
+      return 'POST_QUANTUM_ENCRYPTION_REQUIRED';
+    }
+    return undefined;
+  }
+
+  /** Guards operations that expose raw serialization without encryption. */
+  assertSerializationAllowed(): void {
+    if (this.#requirePostQuantum) throw new Error('[PipeX] Serialization-only operations are disabled by the post-quantum policy');
+  }
+
   /** Generates a requestId, emits 'start', returns the id. */
   startRequest(metadata: Record<string, unknown> = {}): string {
+    const issue = this.#postQuantumIssue();
+    if (issue) throw new Error(`[PipeX] Post-quantum policy: ${issue}`);
     if (this.#activeRequests.size >= this.#limits.maxConcurrentOperations) {
       throw new Error('[PipeX] Maximum concurrent operations exceeded');
     }

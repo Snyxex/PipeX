@@ -225,6 +225,7 @@ export class FileController {
    * The serialization-only manifest declares an empty plugin chain.
    */
   async pack(inputPath: string, outputPath: string, allowedRoot?: string, options: FileOperationOptions = {}): Promise<void> {
+    this.#engine.assertSerializationAllowed();
     const signal = this.#engine.createOperationSignal(options);
     throwIfAborted(signal);
     const requestId = this.#engine.startRequest();
@@ -259,6 +260,7 @@ export class FileController {
    * Fires 'manifest' event with the recovered PipeXManifest before streaming data.
    */
   async unpack(inputPath: string, outputPath: string, allowedRoot?: string, options: FileOperationOptions = {}): Promise<void> {
+    this.#engine.assertSerializationAllowed();
     const signal = this.#engine.createOperationSignal(options);
     throwIfAborted(signal);
     const requestId = this.#engine.startRequest();

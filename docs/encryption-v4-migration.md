@@ -47,11 +47,13 @@ complete only when the authenticated final frame and stream completion succeed.
 ## Rolling out post-quantum encryption
 
 1. Keep the existing plugin chain, keys, and write settings for recipients running older PipeX releases that support `PXAE` or `PXKM`. For a peer that only reads the unversioned v3 format, keep its existing writer until that peer is upgraded.
-2. Deploy the new reader and provision recipient keys for its chosen suite. Use `ML-KEM-768` for pure post-quantum key encapsulation or `MLKEM768-X25519` for hybrid X-Wing. Confirm the recipient's runtime supports its suite before enabling writes.
+2. Deploy the new reader and provision recipient keys for its chosen suite. Use `ML-KEM-512`, `ML-KEM-768`, or `ML-KEM-1024` for pure post-quantum key encapsulation or `MLKEM768-X25519` for hybrid X-Wing. Confirm the recipient's PipeX version and runtime support its suite before enabling writes.
 3. Use trusted per-recipient application configuration to select the write mode. A recipient without PQ support continues receiving its existing format. A PQ recipient requires the configured suite on read. Reject unexpected formats and keep the mode fixed when an operation fails.
 4. Retain the reader and key for each format you still store. When rotating keys, track the key version in trusted application metadata and keep older decryption keys available until their records have been migrated.
 
 Existing PipeX versions can continue exchanging their original ciphertext with upgraded clients. Reading a new `PXKQ` message requires a PQ-capable reader configured for its suite.
+
+To migrate to the mandatory PQ policy, keep the old reader on an engine configured for its original format. Enable `requirePostQuantum: true` on the destination engine and place `PostQuantumEncryptionPlugin` last. After the recipients and stored files have been migrated, enable the policy on their readers as well. A classic reader with the mandatory policy enabled rejects the source pipeline before it can read old ciphertext.
 
 For stored files, configure a source engine with the original plugin chain and decryption key, and a destination engine with the new chain and encryption key. Run `await sourceEngine.file.reencrypt(sourcePath, destinationPath, destinationEngine, allowedRoot)` to stream between those chains. Keep both paths under the allowed root and use distinct files. PipeX stages encrypted output and replaces the destination only after both operations succeed.
 

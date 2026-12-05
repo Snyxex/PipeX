@@ -4,6 +4,13 @@ Changes are documented here for users and downstream maintainers. Versioned rele
 
 ## Unreleased
 
+## 1.1.1
+
+- Added optional post-quantum enforcement for pipelines and detached file signatures, plus Node TLS options for hybrid key exchange and required ML-DSA handshake signatures.
+
+- Added ML-KEM-512 and ML-KEM-1024 key encapsulation and detached file signatures with ML-DSA and SLH-DSA.
+- Updated the AI skills for the PipeX 1.1 series.
+
 ## 1.1.0
 
 - Added the verification and migration CLI, batch migration dry runs, detached RSA-PSS file signatures, and Zstandard dictionaries.

@@ -159,7 +159,7 @@ pipex migrate --config ./pipex.mjs --root ./data --dry-run
 
 Run `pipex migrate` with the same configuration to execute the plan. The dry run authenticates each input, checks target paths, and checks both pipeline configurations. Each command reports JSON on stdout and exits nonzero on failure. Submit pending entries again to resume. Successful outputs are committed individually. The same batch operation is available to applications as `migrateFiles(source, destination, entries, allowedRoot, { dryRun })`.
 
-`signFile(input, privateKey, allowedRoot)` and `verifyFileSignature(input, signature, publicKey, allowedRoot)` create and check detached RSA-PSS signatures over the exact bytes on disk using Node.js RSA key objects and SHA-256. Store the returned signature alongside the file and verify it using a trusted public key.
+`signFile(input, privateKey, allowedRoot)` and `verifyFileSignature(input, signature, publicKey, allowedRoot)` accept ML-DSA or SLH-DSA key objects for post-quantum signatures. The key type selects the algorithm. The existing RSA key path reads and writes RSA-PSS signatures. Store the signature alongside the file and obtain the public key from a trusted source. See [file signatures](docs/security.md#file-signatures) for the signed bytes and runtime requirements.
 
 Use `sourceEngine.file.reencrypt(input, output, destinationEngine, allowedRoot, { signal })` to migrate an encrypted file to a new key or suite. Configure the source engine for decryption and the destination engine for encryption. PipeX streams decrypted bytes between the pipelines in memory and commits the new encrypted file when both finish. Use distinct source and destination paths. See the [rolling upgrade guide](docs/encryption-v4-migration.md#rolling-out-post-quantum-encryption).
 
@@ -187,7 +187,7 @@ The `reverse` argument is `true` when decoding. Serialization-only stream adapte
 | --- | --- | --- |
 | `CompressionPlugin` | Gzip, Brotli, and Zstandard | Reversible with native streaming |
 | `EncryptionPlugin` | AES-256-GCM / ChaCha20-Poly1305 | Reversible authenticated frames |
-| `PostQuantumEncryptionPlugin` | ML-KEM-768 or hybrid X-Wing key encapsulation with AES-256-GCM | Binary, stream, and file operations using Node's WebCrypto KEM support |
+| `PostQuantumEncryptionPlugin` | ML-KEM-512, ML-KEM-768, ML-KEM-1024, or hybrid X-Wing with AES-256-GCM | Binary, stream, and file operations using Node's WebCrypto KEM support |
 | `HashingPlugin` | HMAC-SHA-256 / HMAC-SHA-512 | Appends and verifies a keyed digest |
 | `BenchmarkPlugin` | Processing metrics | Observes transformation timings |
 | `ValidationPlugin` | Application schema validation | Integrates Zod |
@@ -198,7 +198,7 @@ The `Plugins` object exposes these constructors under their shortened names, e.g
 
 ### Post-quantum encryption
 
-Select `ML-KEM-768` for post-quantum key encapsulation (Node.js 24.7+) or `MLKEM768-X25519` for the hybrid X-Wing suite (Node.js 24.22+ on the 24 line or 26.10+ on the 26 line). The runtime must provide the selected WebCrypto KEM. This example generates an in-memory recipient key pair. Use your application's trusted key distribution and storage for persistent data.
+Select `ML-KEM-512`, `ML-KEM-768`, or `ML-KEM-1024` for post-quantum key encapsulation (Node.js 24.7+) or `MLKEM768-X25519` for the hybrid X-Wing suite (Node.js 24.22+ on the 24 line or 26.10+ on the 26 line). The runtime must provide the selected WebCrypto KEM. This example generates an in-memory recipient key pair. Use your application's trusted key distribution and storage for persistent data.
 
 ```ts
 import { webcrypto } from 'node:crypto';
@@ -222,6 +222,10 @@ For a mixed deployment, keep using the existing encryption plugin for recipients
 Classic, recipient-key, and KMS encryption accept optional `associatedData`, such as a trusted tenant or record identifier encoded with `Buffer.from(id, 'utf8')`. Configure the same bytes for encryption and decryption. See [associated data](docs/security.md#associated-data).
 
 Use `supportsPostQuantumEncryption(algorithm)` to check the selected mode at startup. Use `inspectEncryptionEnvelope(data)` to identify a recognized header for diagnostics. Configure the recipient's mode and key through your application's trusted configuration.
+
+### Require post-quantum protection
+
+Set `requirePostQuantum: true` on a `DataEngine` to require a post-quantum envelope for binary, stream, and file transformations. Use the same option separately on file-signature calls to require ML-DSA or SLH-DSA. For Node TLS, `postQuantumTlsOptions({ requirePostQuantumAuthentication: true })` requires hybrid key exchange and ML-DSA handshake signatures. The [security guide](docs/security.md#requiring-post-quantum-protection) shows how to configure each layer.
 
 Run the [rolling upgrade and key rotation example](examples/encryption-rollout.mjs) from the built checkout with `npm run test:examples`.
 
