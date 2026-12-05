@@ -2,6 +2,7 @@ import type { Transform } from 'node:stream';
 import { BasePlugin } from '../core/plugin.js';
 import { EncryptionError, InvalidKeyError, UnsupportedAlgorithmError } from '../core/errors.js';
 import type { ProcessorContext, StreamPluginContext } from '../core/types.js';
+import { digestAssociatedData } from './associatedData.js';
 import {
   createDecryptionStream,
   createEncryptionStream,
@@ -19,6 +20,8 @@ export interface EncryptionCommonOptions {
   readonly frameSizeBytes?: number;
   /** Allow reading old records only during an explicit migration. */
   readonly allowLegacyDecrypt?: boolean;
+  /** Caller-owned bytes authenticated with the message. */
+  readonly associatedData?: Uint8Array;
 }
 /** AES-256-GCM configuration. */
 export interface Aes256GcmOptions extends EncryptionCommonOptions {
@@ -41,6 +44,7 @@ export type EncryptionOptions = Aes256GcmOptions | ChaCha20Poly1305Options;
 export class EncryptionPlugin extends BasePlugin {
   public readonly name = 'encryption';
   public readonly version = '4.0.0';
+  readonly #associatedDataBinding?: Buffer;
 
   constructor(protected override options: EncryptionOptions) {
     super(options);
@@ -55,19 +59,24 @@ export class EncryptionPlugin extends BasePlugin {
     if (options.allowLegacyDecrypt !== undefined && typeof options.allowLegacyDecrypt !== 'boolean') {
       throw new EncryptionError('[PipeX] Invalid legacy decryption setting');
     }
+    this.#associatedDataBinding = digestAssociatedData(options.associatedData);
+  }
+
+  #formatOptions() {
+    return { ...this.options, associatedDataBinding: this.#associatedDataBinding };
   }
 
   public override async process(data: Buffer, context: ProcessorContext): Promise<Buffer> {
-    return encryptBuffer(data, this.options, context);
+    return encryptBuffer(data, this.#formatOptions(), context);
   }
 
   public override async reverse(data: Buffer, context: ProcessorContext): Promise<Buffer> {
-    return decryptBuffer(data, this.options, context);
+    return decryptBuffer(data, this.#formatOptions(), context);
   }
 
   public createStream(mode: 'compress' | 'decompress', context?: StreamPluginContext): Transform {
     return mode === 'compress'
-      ? createEncryptionStream(this.options, context)
-      : createDecryptionStream(this.options, context);
+      ? createEncryptionStream(this.#formatOptions(), context)
+      : createDecryptionStream(this.#formatOptions(), context);
   }
 }

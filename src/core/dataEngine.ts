@@ -24,6 +24,9 @@ import type {
   EngineConfig
   , EngineLimits
   , OperationOptions
+  , PipelinePreflightOptions
+  , PipelinePreflightIssue
+  , PipelinePreflightResult
   , RegisteredPluginCapabilities
 } from './types.js';
 import { DEFAULT_LIMITS, getPluginCapabilities } from './core.js';
@@ -33,6 +36,7 @@ import { StreamController }     from './controllers/StreamController.js';
 
 import { safeLogger, safeTracer, observe } from './observability.js';
 import { registerDeadline } from './operations.js';
+import { InvalidPluginCapabilityError } from './errors.js';
 
 const MAX_TIMER_MS = 0x7fff_ffff;
 
@@ -332,6 +336,34 @@ export class DataEngine extends EventEmitter {
       plugin: `${plugin.name}@${plugin.version}`,
       ...getPluginCapabilities(plugin),
     })));
+  }
+
+  /** Checks the configured pipeline's declared capabilities without starting a request. */
+  preflight({ target, reverse = false, requireNativeStreaming = false }: PipelinePreflightOptions): PipelinePreflightResult {
+    if (target !== 'binary' && target !== 'stream' && target !== 'file') {
+      throw new TypeError('[PipeX] Invalid pipeline preflight target');
+    }
+    const streaming = target !== 'binary';
+    const issues: PipelinePreflightIssue[] = [];
+    if (streaming && this.schema) issues.push({ code: 'GLOBAL_SCHEMA_UNSUPPORTED' });
+    const steps = this.#pluginView.map((plugin, index) => ({ plugin, index }));
+    if (reverse) steps.reverse();
+
+    for (const { plugin, index } of steps) {
+      const step = { plugin: `${plugin.name}@${plugin.version}`, pluginIndex: index };
+      try {
+        const capabilities = getPluginCapabilities(plugin);
+        if (reverse && !capabilities.reverse) issues.push({ ...step, code: 'REVERSE_UNSUPPORTED' });
+        if (streaming && !capabilities.streaming) issues.push({ ...step, code: 'STREAMING_UNSUPPORTED' });
+        if (streaming && requireNativeStreaming && capabilities.streamMode === 'fallback') {
+          issues.push({ ...step, code: 'NATIVE_STREAMING_REQUIRED' });
+        }
+      } catch (error) {
+        if (!(error instanceof InvalidPluginCapabilityError)) throw error;
+        issues.push({ ...step, code: 'PLUGIN_CAPABILITY_INVALID' });
+      }
+    }
+    return Object.freeze({ ok: issues.length === 0, issues: Object.freeze(issues.map(issue => Object.freeze(issue))) });
   }
 
   // ── Request lifecycle (called by controllers) ────────────────────────────────

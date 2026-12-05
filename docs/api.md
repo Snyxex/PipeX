@@ -1,6 +1,6 @@
 # PipeX public API reference
 
-This reference describes the source exports of `@snyxex/pipex` at **1.0.2**. Signatures are adapted from the TypeScript source for readability; follow the published `.d.mts` declarations for complete type inference. Import these APIs from `@snyxex/pipex`. The package also exposes `@snyxex/pipex/plugins/kms`, currently mapped to the same compiled entry point.
+This reference describes the source exports of `@snyxex/pipex` at **1.1.0**. Signatures are adapted from the TypeScript source for readability. Follow the published `.d.mts` declarations for complete type inference. Import these APIs from `@snyxex/pipex`. The package also provides `@snyxex/pipex/plugins/kms` for KMS consumers.
 
 ## Entry points and results
 
@@ -13,6 +13,7 @@ class DataEngine {
   readonly file: FileController;
   readonly stream: StreamController;
   use(plugin: ProcessorPlugin): this;
+  preflight(options: PipelinePreflightOptions): PipelinePreflightResult;
   get plugins(): readonly ProcessorPlugin[];
   get pipeline(): readonly string[];
   get pluginCapabilities(): readonly Readonly<RegisteredPluginCapabilities>[];
@@ -32,6 +33,10 @@ interface BinaryUndoOptions extends OperationOptions { expectedType?: string }
 `new DataEngine()` creates an empty plugin pipeline. `use()` appends a plugin and returns the engine; it validates plugin capabilities and rejects changing a pipeline while operations are active. `registerPlugin()` maps a name to a constructor used by `fromConfig()`. `fromConfig()` applies registered plugin names and options, limits, and integrations; unknown plugin names or invalid configurations reject or throw. `plugins`, `pipeline`, `pluginCapabilities`, and `limits` expose immutable snapshots. `setLimits()` rejects invalid settings and changes during active requests.
 
 A pipeline runs forward in registration order, reverse in opposite order. Reverse operations fail before executing a non-reversible chain.
+
+`preflight({ target, reverse?, requireNativeStreaming? })` accepts a `target` of `'binary'`, `'stream'`, or `'file'`. The last two targets check the raw stream and file transformation paths. `reverse` defaults to `false`. For streams and files, `requireNativeStreaming` defaults to `false` and can be set to reject per-chunk fallback. The check inspects the configured pipeline without creating transforms or opening files. Keys, input data, and paths are checked when the operation runs.
+
+The immutable result has `ok` and `issues`. Plugin issues are reported in execution order with `plugin` and the zero-based registration `pluginIndex`. Issue codes are `GLOBAL_SCHEMA_UNSUPPORTED`, `PLUGIN_CAPABILITY_INVALID`, `REVERSE_UNSUPPORTED`, `STREAMING_UNSUPPORTED`, and `NATIVE_STREAMING_REQUIRED`.
 
 ## Binary controller
 
@@ -56,9 +61,15 @@ engine.binary.unpackWithManifest<T = unknown>(input: Buffer): {
 
 ## File controller
 
+`engine.file.verify(inputPath, allowedRoot?, options?)` runs the full reverse pipeline with a discard sink. It requires a built-in classic or post-quantum encryption plugin and native streaming for every step. It resolves after decryption, the final authentication check, and auditing succeed. Input path protection and operation limits apply.
+
+File operations take `FileOperationOptions`, which extends `OperationOptions` with `onProgress?: (progress: FileProgress) => void`. The callback receives cumulative `bytesRead`, `elapsedMs`, and, when available, `totalBytes` and `fraction` (0–1) based on the input size at open. The fraction measures input consumption. Await the operation to confirm authentication or output commit.
+
 ```ts
 engine.file.process(inputPath: string, outputPath: string, allowedRoot?: string, options?: OperationOptions): Promise<void>;
 engine.file.reverse(inputPath: string, outputPath: string, allowedRoot?: string, options?: OperationOptions): Promise<void>;
+engine.file.reencrypt(inputPath: string, outputPath: string, destinationEngine: DataEngine,
+  allowedRoot?: string, options?: OperationOptions): Promise<void>;
 engine.file.pack(inputPath: string, outputPath: string, allowedRoot?: string, options?: OperationOptions): Promise<void>;
 engine.file.unpack(inputPath: string, outputPath: string, allowedRoot?: string, options?: OperationOptions): Promise<void>;
 ```
@@ -66,6 +77,8 @@ engine.file.unpack(inputPath: string, outputPath: string, allowedRoot?: string, 
 All functions take input/output filesystem paths; `allowedRoot` constrains permitted paths, defaulting to the working directory. `options` provides cancellation and timeout. All return `Promise<void>` on successful, complete writes. `process` applies the chain; `reverse` reverses it; `pack` and `unpack` are **serialization-only** (the unpack output is NDJSON). Existing output is replaced atomically only after successful processing. Invalid root containment, special files, symlink/reparse escapes, hard-linked input/output aliases, missing parents, native binding errors, audit failures, aborts, and failed transforms reject.
 
 The file controller uses native bindings via Koffi; it does not silently fall back to unsafe path-only access.
+
+`reencrypt` reverses the source engine and passes the recovered bytes to the destination engine. Both chains must support native streaming and include a built-in classic or post-quantum encryption plugin. The same root and cancellation options cover both sides. Use distinct file paths. The source remains available and the encrypted destination is replaced after both pipelines and their audit hooks succeed.
 
 ## Stream controller
 
@@ -166,13 +179,15 @@ interface PluginCapabilities {
 ### Constructors and options
 
 ```ts
-new CompressionPlugin(options: { type: 'gzip' | 'brotli' | 'none'; level?: number });
+new CompressionPlugin(options: CompressionOptions);
 new EncryptionPlugin(options: {
   algorithm: 'aes-256-gcm' | 'chacha20-poly1305';
   key: Buffer;
   frameSizeBytes?: number;
   allowLegacyDecrypt?: boolean;
+  associatedData?: Uint8Array;
 });
+new PostQuantumEncryptionPlugin(options: PostQuantumEncryptionOptions);
 new HashingPlugin(options: { algorithm: 'sha256' | 'sha512'; secret: string });
 new WorkerPoolPlugin(options: {
   filename: string | URL;
@@ -189,12 +204,49 @@ new KmsEncryptionPlugin(options: {
   kms: KmsProvider;
   keyId: string;
   allowLegacyDecrypt?: boolean;
+  associatedData?: Uint8Array;
 });
 ```
 
-`CompressionPlugin` rejects unknown compression types and levels outside gzip 0–9/Brotli 0–11. `EncryptionPlugin` rejects non-32-byte keys, unsupported algorithms, and invalid frame/legacy options. `HashingPlugin` requires a secret of at least 16 characters and supports **keyed HMAC**, not a plain digest. `WorkerPoolPlugin` runs caller-owned worker exports, rejects admission beyond bounds, and has `close(options?: {force?: boolean}): Promise<void>`. `KmsEncryptionPlugin` is binary-only and validates provider capabilities.
+`CompressionPlugin` accepts integer levels 0–9 for `gzip`, 0–11 for `brotli`, and 1–22 for `zstd`. Zstandard defaults to level 3. Use `{ type: 'none' }` for pass-through. Reverse operations detect the codec from the packet. `supportsZstdCompression()` is exported from the root and `@snyxex/pipex/compression`. It checks for the native decoder fixes and bindings available on Node.js 24.22+ on the 24 line or 26.10+ on the 26 line. PipeX caps the Zstandard frame window at 8 MiB.
+
+`EncryptionPlugin` rejects non-32-byte keys, unsupported algorithms, and invalid frame or legacy options. `HashingPlugin` requires a secret of at least 16 characters and supports keyed HMAC. `WorkerPoolPlugin` runs caller-owned worker exports, rejects admission beyond bounds, and has `close(options?: {force?: boolean}): Promise<void>`. `KmsEncryptionPlugin` supports binary operations and validates provider capabilities. All three encryption plugins support optional [associated data](security.md#associated-data) up to 64 KiB.
 
 Also exported: `BenchmarkPlugin`, `ValidationPlugin`, `Plugins`, and plugin option types `CompressionOptions`, `CompressionType`, `EncryptionOptions`, `EncryptionAlgorithm`, `HashingOptions`, `HashAlgorithm`, `WorkerPoolOptions`, `ValidationOptions`, and `KmsEncryptionOptions`.
+
+### Post-quantum encryption options
+
+`PostQuantumEncryptionPlugin`, `PostQuantumEncryptionOptions`, and `PostQuantumEncryptionAlgorithm` are exported from the package root and `@snyxex/pipex/encryption`. The built-in configuration name is `post-quantum-encryption`. Use a live JavaScript configuration object for WebCrypto keys.
+
+| Option | Value |
+| --- | --- |
+| `algorithm` | `ML-KEM-768` or `MLKEM768-X25519`. Both peers configure the same suite. |
+| `publicKey` | Recipient WebCrypto `CryptoKey` with `encapsulateBits` usage. Required to encrypt. |
+| `privateKey` | Recipient WebCrypto `CryptoKey` with `decapsulateBits` usage. Required to decrypt. |
+| `frameSizeBytes` | Optional write-side plaintext frame size. Defaults to at most 64 KiB, subject to engine limits. |
+| `associatedData` | Optional application-provided bytes. Encryption and decryption require identical bytes. |
+
+Supply at least one key. Node.js added native ML-KEM in 24.7 and the hybrid suites in 24.22 and 26.10 on their respective release lines. The plugin checks runtime availability when constructed. Reverse checks the configured suite before decapsulation. The plugin uses the same wire format across binary and streaming operations.
+
+### Encryption diagnostics
+
+`resolveEncryptionPlugin(keyVersion, resolver, signal?)` is available from the package root and the encryption entry point. The resolver receives the application-owned key version and optional signal. Return a configured `EncryptionPlugin`, `PostQuantumEncryptionPlugin`, or `KmsEncryptionPlugin`, or return `undefined` for an unknown version. The helper also accepts asynchronous resolvers. Register the returned plugin with the engine in its normal pipeline position. Select the key version from trusted metadata such as a database record. This lookup works with existing ciphertext formats.
+
+```ts
+const plugin = await resolveEncryptionPlugin(record.keyVersion, id => configuredPlugins.get(id), signal);
+const reader = new DataEngine().use(plugin);
+await reader.file.verify(record.encryptedPath, allowedRoot, {
+  signal,
+  onProgress: ({ bytesRead, totalBytes }) => showProgress(bytesRead, totalBytes),
+});
+```
+
+The package root and `@snyxex/pipex/encryption` export the following functions.
+
+- `supportsPostQuantumEncryption(algorithm: PostQuantumEncryptionAlgorithm): boolean` reports whether the current runtime exposes encapsulation and decapsulation for the requested suite.
+- `inspectEncryptionEnvelope(data: Uint8Array): EncryptionEnvelopeInfo | undefined` classifies a supported `PXAE`, `PXKM`, or `PXKQ` header and returns `format`, `version`, and `algorithm`. For `PXKQ`, `algorithm` is the KEM suite. Unknown or unversioned data, unsupported header versions, and incomplete headers return `undefined`.
+
+Inspection reads header metadata and works without encryption keys or PQ runtime support. Use it for diagnostics. The application selects the encryption policy and the recipient key from trusted configuration. Successful decryption establishes authenticity.
 
 ### KMS contract
 
@@ -371,7 +423,8 @@ These classes reject unsupported operations, invalid capabilities, deadlines, ca
 ## Versioning and format compatibility
 
 - The file/stream serialization-only manifest currently uses `__pipex_v: 1`.
-- EncryptionPlugin 4 writes the versioned `PXAE` framed format. Its legacy v3 reader is enabled by default for migration and can be disabled with `allowLegacyDecrypt: false`.
+- EncryptionPlugin 4 writes the versioned `PXAE` framed format. Set `allowLegacyDecrypt` explicitly to enable or disable legacy v3 reads across binary, stream, and file operations. When omitted, binary rejects v3 while stream and file retain their historical reader.
+- PostQuantumEncryptionPlugin writes the versioned `PXKQ` envelope and requires its configured suite. Existing PipeX installations can keep using their existing encryption plugins during a rolling upgrade.
 - The worker stream transport uses `PXWK` v1 frames; incompatible historical unframed streams must be migrated by the old application.
 - The KMS envelope uses the `PXKM` format with an explicit legacy migration option.
 - Persisted transformed data requires the same logical plugin order, compatible formats, and the appropriate keys to reverse.

@@ -47,6 +47,12 @@ pipeline {
       }
     }
 
+    stage('Install current Node.js LTS patches') {
+      steps {
+        sh 'mise install node@22 node@24 node@26'
+      }
+    }
+
     stage('Validate AI skills') {
       steps {
         sh 'mise exec node@24 -- node scripts/validate-ai-skills.mjs'
@@ -77,7 +83,7 @@ pipeline {
             npm --version
             npm ci --ignore-scripts --no-audit --no-fund
             export PIPEX_JUNIT_DIR="$WORKSPACE/.artifacts/junit/node26"
-            npm run quality:ci
+            PIPEX_REQUIRE_POST_QUANTUM=1 npm run quality:ci
           '
         '''
       }
@@ -119,7 +125,7 @@ pipeline {
             npm --version
             npm ci --ignore-scripts --no-audit --no-fund
             export PIPEX_JUNIT_DIR="$WORKSPACE/.artifacts/junit/node24"
-            npm run quality:ci
+            PIPEX_REQUIRE_POST_QUANTUM=1 npm run quality:ci
           '
         '''
       }

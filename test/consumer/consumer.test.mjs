@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
+import { readNpmPackMetadata } from '../../scripts/npm-pack-metadata.mjs';
 
 const repositoryRoot = fileURLToPath(new URL('../..', import.meta.url));
 const npmCli = process.env.npm_execpath;
@@ -83,10 +84,7 @@ test('packed tarball works in a clean runtime and TypeScript consumer', async ()
       '--pack-destination',
       root,
     ], repositoryRoot);
-    // npm can emit lifecycle/build output before the JSON package manifest.
-    const jsonMatch = /^\[\s*\{/m.exec(packOutput);
-    assert.ok(jsonMatch, 'npm pack did not emit a JSON package manifest');
-    const [packed] = JSON.parse(packOutput.slice(jsonMatch.index));
+    const packed = readNpmPackMetadata(packOutput, manifest.name);
     const tarball = join(root, packed.filename);
     const consumer = join(root, 'consumer');
     await mkdir(consumer);

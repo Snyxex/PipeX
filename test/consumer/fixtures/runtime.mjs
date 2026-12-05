@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DataEngine, Plugins, ValidationPlugin } from '@snyxex/pipex';
 import { KmsEncryptionPlugin } from '@snyxex/pipex/plugins/kms';
+import { PostQuantumEncryptionPlugin } from '@snyxex/pipex/encryption';
 
 assert.equal(Plugins.Validation, ValidationPlugin);
 assert.equal(typeof KmsEncryptionPlugin, 'function');
+assert.equal(Plugins.PostQuantumEncryption, PostQuantumEncryptionPlugin);
 const schema = { safeParse(value) { return { success: value?.id === 1 }; } };
 const engine = new DataEngine().use(new ValidationPlugin({ schema }));
 const result = await engine.binary.run({ id: 1 });

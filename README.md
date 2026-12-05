@@ -57,7 +57,9 @@ const result = await engine.binary.run('Repeated application data');
 console.log(await engine.binary.undo<string>(result));
 ```
 
-Compression types: `gzip`, `brotli`, and `none`.
+Choose `gzip`, `brotli`, `zstd`, or `none`. Use `supportsZstdCompression()` before enabling Zstandard for a deployment. Zstandard requires Node.js 24.22+ on the 24 line or 26.10+ on the 26 line.
+
+For data with shared patterns, supply a Zstandard `dictionary` as a Buffer of up to 1 MiB. Keep the dictionary version with application metadata and supply the matching bytes when decompressing.
 
 ### Encryption
 
@@ -145,6 +147,22 @@ await engine.file.reverse('./data/source.px', './data/restored.bin', './data');
 
 Output is staged and atomically replaced. Paths are restricted to `allowedRoot`; create the parent directories first.
 
+Use `await engine.file.verify(inputPath, allowedRoot)` to authenticate an encrypted file through the complete reverse pipeline and discard the recovered bytes. File operations accept an optional `onProgress` callback with bytes read, elapsed time, and the fraction read when the input size is known. Await the operation to confirm success.
+
+The `pipex` command accepts a trusted JavaScript module that exports a configured `source` engine. Re-encryption and migration also use a `destination` engine. For batch migration, export `entries` as an array of `{ input, output }` objects. Paths are relative to the working directory unless absolute.
+
+```sh
+pipex verify --config ./pipex.mjs --root ./data ./data/archive.px
+pipex reencrypt --config ./pipex.mjs --root ./data ./data/archive.px ./data/upgraded.px
+pipex migrate --config ./pipex.mjs --root ./data --dry-run
+```
+
+Run `pipex migrate` with the same configuration to execute the plan. The dry run authenticates each input, checks target paths, and checks both pipeline configurations. Each command reports JSON on stdout and exits nonzero on failure. Submit pending entries again to resume. Successful outputs are committed individually. The same batch operation is available to applications as `migrateFiles(source, destination, entries, allowedRoot, { dryRun })`.
+
+`signFile(input, privateKey, allowedRoot)` and `verifyFileSignature(input, signature, publicKey, allowedRoot)` create and check detached RSA-PSS signatures over the exact bytes on disk using Node.js RSA key objects and SHA-256. Store the returned signature alongside the file and verify it using a trusted public key.
+
+Use `sourceEngine.file.reencrypt(input, output, destinationEngine, allowedRoot, { signal })` to migrate an encrypted file to a new key or suite. Configure the source engine for decryption and the destination engine for encryption. PipeX streams decrypted bytes between the pipelines in memory and commits the new encrypted file when both finish. Use distinct source and destination paths. See the [rolling upgrade guide](docs/encryption-v4-migration.md#rolling-out-post-quantum-encryption).
+
 ### Streams
 
 ```ts
@@ -167,8 +185,9 @@ The `reverse` argument is `true` when decoding. Serialization-only stream adapte
 
 | Plugin | Purpose | Notes |
 | --- | --- | --- |
-| `CompressionPlugin` | Gzip/Brotli transformations | Reversible; native streaming |
+| `CompressionPlugin` | Gzip, Brotli, and Zstandard | Reversible with native streaming |
 | `EncryptionPlugin` | AES-256-GCM / ChaCha20-Poly1305 | Reversible authenticated frames |
+| `PostQuantumEncryptionPlugin` | ML-KEM-768 or hybrid X-Wing key encapsulation with AES-256-GCM | Binary, stream, and file operations using Node's WebCrypto KEM support |
 | `HashingPlugin` | HMAC-SHA-256 / HMAC-SHA-512 | Appends and verifies a keyed digest |
 | `BenchmarkPlugin` | Processing metrics | Observes transformation timings |
 | `ValidationPlugin` | Application schema validation | Integrates Zod |
@@ -177,9 +196,40 @@ The `reverse` argument is `true` when decoding. Serialization-only stream adapte
 
 The `Plugins` object exposes these constructors under their shortened names, e.g. `Plugins.Compression`.
 
+### Post-quantum encryption
+
+Select `ML-KEM-768` for post-quantum key encapsulation (Node.js 24.7+) or `MLKEM768-X25519` for the hybrid X-Wing suite (Node.js 24.22+ on the 24 line or 26.10+ on the 26 line). The runtime must provide the selected WebCrypto KEM. This example generates an in-memory recipient key pair. Use your application's trusted key distribution and storage for persistent data.
+
+```ts
+import { webcrypto } from 'node:crypto';
+import { DataEngine, PostQuantumEncryptionPlugin } from '@snyxex/pipex';
+
+const algorithm = 'MLKEM768-X25519';
+const { publicKey, privateKey } = await webcrypto.subtle.generateKey(
+  algorithm, false, ['encapsulateBits', 'decapsulateBits'],
+);
+const sender = new DataEngine().use(new PostQuantumEncryptionPlugin({ algorithm, publicKey }));
+const recipient = new DataEngine().use(new PostQuantumEncryptionPlugin({ algorithm, privateKey }));
+
+const encrypted = await sender.binary.run(Buffer.from('confidential'));
+const restored = await recipient.binary.undo(encrypted, { expectedType: 'buffer' });
+```
+
+The same plugin supports `stream.pipe()`, `file.process()`, and `file.reverse()`. See the [security model](docs/security.md#recipient-key-encryption) for key handling, compatibility, and stream finalization.
+
+For a mixed deployment, keep using the existing encryption plugin for recipients on older PipeX versions and enable the new plugin for recipients provisioned for the selected KEM suite. See the [rolling upgrade guide](docs/encryption-v4-migration.md#rolling-out-post-quantum-encryption).
+
+Classic, recipient-key, and KMS encryption accept optional `associatedData`, such as a trusted tenant or record identifier encoded with `Buffer.from(id, 'utf8')`. Configure the same bytes for encryption and decryption. See [associated data](docs/security.md#associated-data).
+
+Use `supportsPostQuantumEncryption(algorithm)` to check the selected mode at startup. Use `inspectEncryptionEnvelope(data)` to identify a recognized header for diagnostics. Configure the recipient's mode and key through your application's trusted configuration.
+
+Run the [rolling upgrade and key rotation example](examples/encryption-rollout.mjs) from the built checkout with `npm run test:examples`.
+
 ### Plugin lifecycle
 
 Register with `engine.use(plugin)` in the intended order, or use `DataEngine.fromConfig()` with registered plugin names. Third-party plugins may implement `ProcessorPlugin` or extend `BasePlugin`. Registration validates capability declarations; pipeline configuration cannot change during an active operation. Reverse operations reject pipelines containing non-reversible plugins rather than silently skipping a step.
+
+Check a configured chain before reading a file or opening a stream with `engine.preflight({ target: 'file', reverse: true, requireNativeStreaming: true })`. The result contains `ok` and structured `issues` for unsupported capabilities or a global object schema.
 
 Read [the full API reference](docs/api.md) for the plugin contract, constructor options, and error types.
 
@@ -260,7 +310,7 @@ engine.stream.pipe(source, destination, reverse?, options?)
 - **Limits:** Input, output, frame, concurrency, and timeout limits protect the host; configure them for the deployment.
 - **KMS:** External providers are supplied by the application; the KMS plugin is binary-only and requires a working `generateDataKey` capability.
 
-**Compatibility:** Version 4 encryption writes framed `PXAE` only. Reading legacy unversioned v3 encrypted data is a temporary migration option (`allowLegacyDecrypt`, default `false`; explicitly enable it only during migration); disable it after migration. Format compatibility is not a promise that all future versions or arbitrary plugin combinations can read every older payload. Keep original plugin configuration and secrets where reversibility is required.
+**Compatibility:** Version 4 encryption writes framed `PXAE` only. Set `allowLegacyDecrypt: true` to read unversioned v3 data during migration, and set it to `false` after migration. If omitted, the binary API rejects v3 and the stream and file APIs retain their historical v3 reader. Keep the original plugin configuration and secrets for data you need to restore.
 
 See [Encryption migration](docs/encryption-v4-migration.md) and [Production security](docs/enterprise.md).
 

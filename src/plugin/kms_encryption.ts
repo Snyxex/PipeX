@@ -11,20 +11,25 @@ import {
   OperationTimeoutError,
 } from '../core/errors.js';
 import { assertKmsOperation, getKmsProviderCapabilities } from '../core/kmsCapabilities.js';
+import { PXKM } from './encryptionEnvelope.js';
+import { bindAssociatedData, digestAssociatedData } from './associatedData.js';
 
 export interface KmsEncryptionOptions {
   kms: KmsProvider;
   keyId: string;
   /** Temporarily accept the unversioned v1 envelope while migrating. Defaults to false. */
   allowLegacyDecrypt?: boolean;
+  associatedData?: Uint8Array;
 }
 
-const IV_LENGTH = 12;
+const {
+  magic: MAGIC,
+  version: FORMAT_VERSION,
+  algorithmId: ALGORITHM_AES_256_GCM,
+  ivBytes: IV_LENGTH,
+  headerBytes: FIXED_HEADER_LENGTH,
+} = PXKM;
 const TAG_LENGTH = 16;
-const MAGIC = Buffer.from('PXKM');
-const FORMAT_VERSION = 1;
-const ALGORITHM_AES_256_GCM = 1;
-const FIXED_HEADER_LENGTH = 4 + 1 + 1 + 2 + 4 + 4 + IV_LENGTH;
 const MAX_TIMER_MS = 0x7fff_ffff;
 
 function abortError(signal: AbortSignal): OperationAbortedError | OperationTimeoutError {
@@ -133,6 +138,7 @@ export class KmsEncryptionPlugin extends BasePlugin {
   public readonly name = 'kms-encryption';
   public readonly version = '2.1.0';
   public readonly streaming = false;
+  readonly #associatedDataBinding?: Buffer;
 
   public get providerCapabilities(): Readonly<KmsProviderCapabilities> {
     return getKmsProviderCapabilities(this.options.kms);
@@ -150,6 +156,7 @@ export class KmsEncryptionPlugin extends BasePlugin {
     if (options.allowLegacyDecrypt !== undefined && typeof options.allowLegacyDecrypt !== 'boolean') {
       throw new Error('[PipeX] KMS Encryption allowLegacyDecrypt must be a boolean');
     }
+    this.#associatedDataBinding = digestAssociatedData(options.associatedData);
     getKmsProviderCapabilities(options.kms);
     assertKmsOperation(options.kms, 'generateDataKey');
   }
@@ -199,7 +206,7 @@ export class KmsEncryptionPlugin extends BasePlugin {
       header.writeUInt32BE(encryptedKey.length, 8);
       header.writeUInt32BE(data.length, 12);
       iv.copy(header, 16);
-      cipher.setAAD(Buffer.concat([header, encryptedKey]));
+      cipher.setAAD(bindAssociatedData(Buffer.concat([header, encryptedKey]), this.#associatedDataBinding));
       const encrypted = Buffer.concat([cipher.update(data), cipher.final()]);
       const tag = cipher.getAuthTag();
       return Buffer.concat([header, encryptedKey, encrypted, tag], outputLength);
@@ -223,7 +230,7 @@ export class KmsEncryptionPlugin extends BasePlugin {
     if (!framed && data.readUInt8(0) === MAGIC.readUInt8(0)) {
       throw new Error('[PipeX] KMS Decryption: incomplete framed header');
     }
-    if (!framed && this.options.allowLegacyDecrypt !== true) {
+    if (!framed && (this.options.allowLegacyDecrypt !== true || this.#associatedDataBinding !== undefined)) {
       throw new Error('[PipeX] KMS Decryption: legacy format disabled');
     }
 
@@ -275,7 +282,7 @@ export class KmsEncryptionPlugin extends BasePlugin {
     try {
       if (!Buffer.isBuffer(plaintext) || plaintext.length !== 32) throw new Error('[PipeX] KMS Decryption: invalid data key length');
       const decipher = createDecipheriv('aes-256-gcm', plaintext, iv, { authTagLength: TAG_LENGTH } as any) as DecipherGCM;
-      if (authenticatedHeader) decipher.setAAD(authenticatedHeader);
+      if (authenticatedHeader) decipher.setAAD(bindAssociatedData(authenticatedHeader, this.#associatedDataBinding));
       decipher.setAuthTag(tag);
       const pending = decipher.update(ciphertext);
       try {

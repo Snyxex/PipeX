@@ -1,8 +1,9 @@
 {
   "name": "@snyxex/pipex",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "description": "Composable compression, authenticated encryption, and HMAC transformation pipelines for Node.js buffers, files, and streams.",
   "main": "./dist/index.cjs",
+  "bin": { "pipex": "./dist/cli.mjs" },
   "types": "./dist/index.d.mts",
   "type": "module",
   "sideEffects": [
@@ -23,7 +24,7 @@
     "test:hardening": "npm run test:security",
     "test:performance": "npm run build && npm run test:performance:built",
     "test:performance:built": "node scripts/run-test-suite.mjs --timeout=15000 test/performance",
-    "quality:ci": "npm run typecheck && npm run build && npm run test:tooling && npm run test:unit && npm run test:integration && npm run test:security && npm run test:package:built && npm run test:consumer:built && npm run test:performance:built && npm run test:dual-package",
+    "quality:ci": "npm run typecheck && npm run build && npm run test:tooling && npm run test:unit && npm run test:integration && npm run test:security && npm run test:package:built && npm run test:consumer:built && npm run test:performance:built && npm run test:dual-package && npm run test:examples",
     "benchmark:large": "npm run build && node scripts/run-test-suite.mjs --suffix=.benchmark.mjs --timeout=600000 benchmarks",
     "typecheck": "npm run typecheck:prod && npm run typecheck:types",
     "typecheck:prod": "tsc -p tsconfig.prod.json --noEmit",
@@ -36,7 +37,7 @@
     "typecheck:ci": "tsc -p tsconfig.ci-types.json --noEmit",
     "test:vitest": "vitest run",
     "coverage:vitest": "vitest run --coverage",
-    "test:examples": "node scripts/verify-examples.mjs",
+    "test:examples": "node examples/encryption-rollout.mjs",
     "report:bundle-size": "node scripts/report-bundle-size.mjs",
     "typecheck:types": "tsc -p tsconfig.types.json --noEmit"
   },
@@ -63,13 +64,13 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "tsdown": "^0.23.7",
+    "tsdown": "^0.23.8",
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "koffi": "3.3.8",
+    "koffi": "3.4.0",
     "msgpackr": "^2.1.4",
-    "piscina": "^5.3.2",
+    "piscina": "^5.4.0",
     "zod": "^4.6.7"
   },
   "exports": {

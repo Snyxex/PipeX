@@ -4,6 +4,21 @@ Changes are documented here for users and downstream maintainers. Versioned rele
 
 ## Unreleased
 
+## 1.1.0
+
+- Added the verification and migration CLI, batch migration dry runs, detached RSA-PSS file signatures, and Zstandard dictionaries.
+
+- Added encrypted file verification, input progress callbacks for file operations, and a resolver for application-managed key versions.
+
+- Added recipient-key encryption for binary data, streams, and files using either ML-KEM-768 or the X-Wing hybrid suite on supported Node.js runtimes.
+- Added runtime support checks and header inspection for encrypted data.
+- Added a runnable rolling-upgrade and key-rotation example. Compatibility tests cover previously written classic and post-quantum packets.
+- Added pipeline preflight checks for binary, file, and stream operations.
+- Added atomic, streaming file re-encryption for classic and post-quantum encryption.
+- Added optional authenticated associated data for classic, post-quantum, and KMS encryption.
+- Added native Zstandard compression for supported Node.js runtimes, including stream and file transformations.
+- Updated Koffi, Piscina, and the build toolchain. Jenkins refreshes the supported Node.js LTS patches before running checks.
+
 ## 1.0.4
 
 - Updated runtime dependencies and the TypeScript, bundler, and npm toolchain. Added coverage for MessagePack data written by the previous version.

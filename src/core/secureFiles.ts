@@ -9,11 +9,15 @@ let ffi: typeof Koffi | undefined;
 const native = (): typeof Koffi => ffi ??= createRequire(import.meta.url)('koffi') as typeof Koffi;
 import { assertExists, resolveOutputPath, DEFAULT_HIGH_WATER } from './core.js';
 
-export interface AtomicFileSession {
+interface FileSourceSession {
   readonly source: Readable;
+  readonly inputBytes: number | undefined;
+  dispose(): Promise<void>;
+}
+
+export interface AtomicFileSession extends FileSourceSession {
   readonly destination: Writable;
   commit(): void;
-  dispose(): Promise<void>;
 }
 
 const fail = (operation: string): never => { throw new Error('[PipeX] Secure file ' + operation + ' failed'); };
@@ -29,6 +33,12 @@ export function openAtomicFileSession(inputPath: string, outputPath: string, all
   const output = resolveOutputPath(outputPath, root);
   if (input === output) throw new Error('[PipeX] Input and output must be different files');
   return process.platform === 'win32' ? openWindows(input, output, root) : openPosix(input, output);
+}
+
+export function openFileSource(inputPath: string, allowedRoot?: string): FileSourceSession {
+  const root = realpathSync.native(path.resolve(allowedRoot ?? process.cwd()));
+  const input = assertExists(inputPath, root);
+  return process.platform === 'win32' ? openWindows(input, undefined, root) : openPosix(input, undefined);
 }
 
 let windows: ReturnType<typeof loadWindows> | undefined;
@@ -55,7 +65,7 @@ function loadWindows() {
   };
 }
 
-function openWindows(input: string, output: string, root: string): AtomicFileSession {
+function openWindows(input: string, output: string | undefined, root: string): AtomicFileSession {
   const api = windows ??= loadWindows();
   const handles: (number | bigint)[] = [];
   const directories = new Map<string, number | bigint>();
@@ -63,6 +73,7 @@ function openWindows(input: string, output: string, root: string): AtomicFileSes
   let committed = false;
   let disposed = false;
   let inputHandle: number | bigint;
+  let inputBytes: number | undefined;
   let outputHandle: number | bigint | undefined;
   const information = (handle: number | bigint): Buffer => {
     const buffer = Buffer.alloc(52); // BY_HANDLE_FILE_INFORMATION, fixed Win32 layout
@@ -123,24 +134,29 @@ function openWindows(input: string, output: string, root: string): AtomicFileSes
     const stripPrefix = (name: string) => name.startsWith('\\\\?\\UNC\\') ? '\\\\' + name.slice(8) : name.startsWith('\\\\?\\') ? name.slice(4) : name;
     if (path.normalize(stripPrefix(rootName.subarray(0, chars * 2).toString('utf16le'))).toLowerCase() !== path.normalize(root).toLowerCase()) fail('root identity validation');
     const inputParent = openParent(input, rootHandle);
-    outputParent = openParent(output, rootHandle);
     inputHandle = relativeOpen(inputParent, path.basename(input), 0x80000000, false, false)!;
-    // Compare file identities as well as names, including hard-link aliases.
-    const other = relativeOpen(outputParent, path.basename(output), 0x80000000, false, false, true);
-    if (other !== undefined) {
-      try {
-        const a = information(inputHandle);
-        const b = information(other);
-        if (a.readUInt32LE(28) === b.readUInt32LE(28) && a.subarray(44, 52).equals(b.subarray(44, 52))) {
-          throw new Error('[PipeX] Input and output must be different files');
-        }
-        if (b.readUInt32LE(0) & 0x400) fail('output reparse validation');
-      } finally { api.close(other); handles.pop(); }
+    const sourceInfo = information(inputHandle);
+    const size = sourceInfo.readUInt32LE(32) * 0x100000000 + sourceInfo.readUInt32LE(36);
+    if (Number.isSafeInteger(size)) inputBytes = size;
+    if (output !== undefined) {
+      outputParent = openParent(output, rootHandle);
+      // Compare file identities as well as names, including hard-link aliases.
+      const other = relativeOpen(outputParent, path.basename(output), 0x80000000, false, false, true);
+      if (other !== undefined) {
+        try {
+          const a = sourceInfo;
+          const b = information(other);
+          if (a.readUInt32LE(28) === b.readUInt32LE(28) && a.subarray(44, 52).equals(b.subarray(44, 52))) {
+            throw new Error('[PipeX] Input and output must be different files');
+          }
+          if (b.readUInt32LE(0) & 0x400) fail('output reparse validation');
+        } finally { api.close(other); handles.pop(); }
+      }
+      const temporary = '.pipex-' + randomUUID() + '.tmp';
+      // DELETE access permits rename/disposal through this exact handle. No
+      // WRITE/DELETE sharing means another process cannot replace the temp file.
+      outputHandle = relativeOpen(outputParent, temporary, 0x40010080, true, false)!;
     }
-    const temporary = '.pipex-' + randomUUID() + '.tmp';
-    // DELETE access permits rename/disposal through this exact handle. No
-    // WRITE/DELETE sharing means another process cannot replace the temp file.
-    outputHandle = relativeOpen(outputParent, temporary, 0x40010080, true, false)!;
   } catch (error) {
     if (outputHandle !== undefined) api.setInfo(outputHandle, 4, Buffer.from([1]), 1);
     closeAll();
@@ -190,9 +206,9 @@ function openWindows(input: string, output: string, root: string): AtomicFileSes
     },
   });
   return {
-    source, destination,
+    source, destination, inputBytes,
     commit() {
-      if (disposed || committed) fail('commit state');
+      if (disposed || committed || output === undefined) throw new Error('[PipeX] Invalid file commit state');
       // FILE_RENAME_INFO: offsets depend on HANDLE width, not filename length.
       const pointerBytes = api.pointerBytes;
       const rootOffset = pointerBytes === 8 ? 8 : 4;
@@ -215,7 +231,7 @@ function openWindows(input: string, output: string, root: string): AtomicFileSes
       source.destroy();
       destination.destroy();
       await Promise.allSettled([...pending]);
-      if (!committed) {
+      if (!committed && outputHandle !== undefined) {
         // FILE_DISPOSITION_INFO deletes the opened temp object, never a path
         // that could have been exchanged by another process.
         api.setInfo(outputHandle, 4, Buffer.from([1]), 1);
@@ -239,7 +255,7 @@ function loadPosix() {
   };
 }
 
-function openPosix(input: string, output: string): AtomicFileSession {
+function openPosix(input: string, output: string | undefined): AtomicFileSession {
   const api = posix ??= loadPosix();
   const descriptors: number[] = [];
   const nofollow = constants.O_NOFOLLOW;
@@ -263,6 +279,7 @@ function openPosix(input: string, output: string): AtomicFileSession {
   let outputParent: number | undefined;
   let temporaryParent: number | undefined;
   let inputFD: number;
+  let inputBytes: number | undefined;
   let outputFD: number;
   let committed = false;
   let disposed = false;
@@ -278,25 +295,28 @@ function openPosix(input: string, output: string): AtomicFileSession {
   };
   try {
     const inputParent = openParent(input);
-    outputParent = openParent(output);
     inputFD = openChild(inputParent, path.basename(input), constants.O_RDONLY | constants.O_NONBLOCK);
     const sourceStat = fstatSync(inputFD, { bigint: true });
     if (!sourceStat.isFile()) fail('input type validation');
-    const existing = api.openat(outputParent, path.basename(output), constants.O_RDONLY | nofollow | constants.O_NONBLOCK, 0) as number;
-    if (existing >= 0) {
-      try {
-        const targetStat = fstatSync(existing, { bigint: true });
-        if (sourceStat.dev === targetStat.dev && sourceStat.ino === targetStat.ino) throw new Error('[PipeX] Input and output must be different files');
-      } finally { closeSync(existing); }
+    if (sourceStat.size <= BigInt(Number.MAX_SAFE_INTEGER)) inputBytes = Number(sourceStat.size);
+    if (output !== undefined) {
+      outputParent = openParent(output);
+      const existing = api.openat(outputParent, path.basename(output), constants.O_RDONLY | nofollow | constants.O_NONBLOCK, 0) as number;
+      if (existing >= 0) {
+        try {
+          const targetStat = fstatSync(existing, { bigint: true });
+          if (sourceStat.dev === targetStat.dev && sourceStat.ino === targetStat.ino) throw new Error('[PipeX] Input and output must be different files');
+        } finally { closeSync(existing); }
+      }
+      // A private directory prevents another directory writer from substituting
+      // the temporary entry. Subsequent operations use this exact directory FD.
+      if (api.mkdirat(outputParent, temporary, 0o700) !== 0) fail('temporary directory creation');
+      temporaryCreated = true;
+      temporaryParent = openChild(outputParent, temporary, constants.O_RDONLY | directory);
+      const tempStat = fstatSync(temporaryParent);
+      if ((tempStat.mode & 0o077) !== 0 || tempStat.uid !== process.geteuid?.()) fail('temporary directory permissions');
+      outputFD = openChild(temporaryParent, 'data', constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
     }
-    // A private directory prevents another directory writer from substituting
-    // the temporary entry. Subsequent operations use this exact directory FD.
-    if (api.mkdirat(outputParent, temporary, 0o700) !== 0) fail('temporary directory creation');
-    temporaryCreated = true;
-    temporaryParent = openChild(outputParent, temporary, constants.O_RDONLY | directory);
-    const tempStat = fstatSync(temporaryParent);
-    if ((tempStat.mode & 0o077) !== 0 || tempStat.uid !== process.geteuid?.()) fail('temporary directory permissions');
-    outputFD = openChild(temporaryParent, 'data', constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
   } catch (error) { cleanup(); throw error; }
   const io = (write: boolean, buffer: Buffer): Promise<number> => {
     const task = new Promise<number>((resolve, reject) => {
@@ -339,9 +359,9 @@ function openPosix(input: string, output: string): AtomicFileSession {
     },
   });
   return {
-    source, destination,
+    source, destination, inputBytes,
     commit() {
-      if (disposed || committed) fail('commit state');
+      if (disposed || committed || output === undefined) throw new Error('[PipeX] Invalid file commit state');
       if (api.renameat(temporaryParent, 'data', outputParent, path.basename(output)) !== 0) fail('atomic relative rename');
       committed = true;
     },

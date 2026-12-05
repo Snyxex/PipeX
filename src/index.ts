@@ -2,6 +2,9 @@
 export * from './core/core.js';
 import { DataEngine } from './core/dataEngine.js';
 export { DataEngine };
+export { migrateFiles } from './core/fileMigration.js';
+export type { FileMigrationEntry, FileMigrationOptions, FileMigrationResult } from './core/fileMigration.js';
+export { signFile, verifyFileSignature } from './core/fileSignatures.js';
 export type { PluginConstructor } from './core/dataEngine.js';
 export type {
   ProcessorPlugin,
@@ -11,6 +14,11 @@ export type {
   EngineEvents,
   EngineLimits,
   OperationOptions,
+  FileOperationOptions,
+  FileProgress,
+  PipelinePreflightOptions,
+  PipelinePreflightIssue,
+  PipelinePreflightResult,
   BinaryUndoOptions,
   StreamPluginContext,
   RetryOptions,
@@ -66,6 +74,7 @@ export { getKmsProviderCapabilities, supportsKmsOperation } from './core/kmsCapa
 // --- Standard Plugin Library ---
 import { HashingPlugin } from './plugin/hashing.js';
 import { EncryptionPlugin } from './plugin/encryption.js';
+import { PostQuantumEncryptionPlugin } from './plugin/postQuantumEncryption.js';
 import { CompressionPlugin } from './plugin/compression.js';
 import { BenchmarkPlugin } from './plugin/performance.js';
 import { WorkerPoolPlugin } from './plugin/worker.js';
@@ -74,7 +83,15 @@ import { KmsEncryptionPlugin } from './plugin/kms_encryption.js';
 
 export type { HashingOptions, HashAlgorithm } from './plugin/hashing.js';
 export type { EncryptionOptions, EncryptionAlgorithm } from './plugin/encryption.js';
+export type { PostQuantumEncryptionAlgorithm, PostQuantumEncryptionOptions } from './plugin/postQuantumEncryption.js';
+export { supportsPostQuantumEncryption } from './plugin/postQuantumEncryption.js';
+export { inspectEncryptionEnvelope } from './plugin/encryptionEnvelope.js';
+export { resolveEncryptionPlugin } from './plugin/encryptionKeyResolver.js';
+export type { EncryptionKeyResolver } from './plugin/encryptionKeyResolver.js';
+export type { EncryptionEnvelopeInfo } from './plugin/encryptionEnvelope.js';
 export type { CompressionOptions, CompressionType } from './plugin/compression.js';
+export type { ZstdCompressionOptions } from './plugin/compression.js';
+export { supportsZstdCompression } from './plugin/compression.js';
 export type { WorkerPoolOptions } from './plugin/worker.js';
 export type { ValidationOptions } from './core/validation.js';
 export type { KmsEncryptionOptions } from './plugin/kms_encryption.js';
@@ -82,6 +99,7 @@ export type { KmsEncryptionOptions } from './plugin/kms_encryption.js';
 export const Plugins = {
   Hashing: HashingPlugin,
   Encryption: EncryptionPlugin,
+  PostQuantumEncryption: PostQuantumEncryptionPlugin,
   Compression: CompressionPlugin,
   Benchmark: BenchmarkPlugin,
   WorkerPool: WorkerPoolPlugin,
@@ -93,6 +111,7 @@ export const Plugins = {
 // registration available through DataEngine.registerPlugin().
 DataEngine.registerPlugin('hashing', HashingPlugin);
 DataEngine.registerPlugin('encryption', EncryptionPlugin);
+DataEngine.registerPlugin('post-quantum-encryption', PostQuantumEncryptionPlugin);
 DataEngine.registerPlugin('compression', CompressionPlugin);
 DataEngine.registerPlugin('benchmark', BenchmarkPlugin);
 DataEngine.registerPlugin('worker-pool', WorkerPoolPlugin);
@@ -100,4 +119,4 @@ DataEngine.registerPlugin('validation', ValidationPlugin);
 DataEngine.registerPlugin('kms-encryption', KmsEncryptionPlugin);
 
 // Also export individually for those who prefer it
-export { HashingPlugin, EncryptionPlugin, CompressionPlugin, BenchmarkPlugin, WorkerPoolPlugin, ValidationPlugin, KmsEncryptionPlugin };
+export { HashingPlugin, EncryptionPlugin, PostQuantumEncryptionPlugin, CompressionPlugin, BenchmarkPlugin, WorkerPoolPlugin, ValidationPlugin, KmsEncryptionPlugin };

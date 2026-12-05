@@ -8,6 +8,7 @@ This document covers the cryptographic boundary of `@snyxex/pipex`. It is not an
 | --- | --- | --- |
 | `EncryptionPlugin` | AES-256-GCM | 16-byte AEAD tag for each framed record and an authenticated final frame |
 | `EncryptionPlugin` | ChaCha20-Poly1305 | 16-byte AEAD tag for each framed record and an authenticated final frame |
+| `PostQuantumEncryptionPlugin` | ML-KEM-768 or X-Wing with framed AES-256-GCM | Envelope and frame authentication with the recipient's encapsulated key |
 | `KmsEncryptionPlugin` | AES-256-GCM envelope encryption | 16-byte AEAD tag, using the KMS provider's generated data key |
 | `HashingPlugin` | HMAC-SHA-256 and HMAC-SHA-512 | Keyed integrity, **not confidentiality** |
 
@@ -19,9 +20,23 @@ All cryptographic operations use Node.js `node:crypto`. PipeX does not implement
 
 The current PXAE framed writer generates a 16-byte random salt with Node.js `randomBytes()`, derives a fresh per-message encryption key with HKDF-SHA-256, and constructs a 12-byte nonce from the unique frame sequence within that message. The salt/header and frame metadata are authenticated as associated data (AAD). Frame tags are 16 bytes; `decipher.final()` must succeed before the frame plaintext is released. The authenticated final frame detects truncation; reordered, duplicated and malformed frame sequences are rejected. Never assume complete-message success until the stream finishes without error.
 
-The legacy unversioned v3 reader is **disabled by default in this hardening branch**. Set `allowLegacyDecrypt: true` only for a controlled migration, then disable it again. Legacy decryption may buffer an entire input up to configured byte limits. The writer always produces the modern framed format.
+Set `allowLegacyDecrypt: false` to require framed data across binary, stream, and file operations. Use `true` for controlled migrations. If omitted, binary rejects unversioned v3 and stream and file retain their historical v3 reader for existing customers. Legacy decryption may buffer an entire input up to configured byte limits. The writer always emits `PXAE`.
 
 The KMS plugin obtains a plaintext/wrapped data key from the caller's KMS provider, generates a fresh 12-byte random IV via `randomBytes()`, and attempts to zero plaintext data-key buffers after use. KMS provider security, IAM policy, key rotation, and availability are the application operator's responsibility.
+
+## Recipient-key encryption
+
+The recipient encryption plugin uses [ML-KEM-768 (FIPS 203)](https://csrc.nist.gov/pubs/fips/203/final) or the [X-Wing hybrid suite](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/), exposed by Node.js as `MLKEM768-X25519`. These WebCrypto APIs are [under active development in Node.js](https://nodejs.org/download/release/v24.22.2/docs/api/webcrypto.html#modern-algorithms-in-the-web-cryptography-api).
+
+Each message gets a fresh KEM shared secret. The `PXKQ` v1 prefix contains the four-byte magic, one-byte version, one-byte suite ID, and the fixed-length KEM ciphertext. Suite 1 uses 1,088 bytes and suite 2 uses 1,120 bytes of KEM ciphertext. AES-256-GCM frames follow the prefix. Their HKDF context includes a SHA-512 digest of the complete prefix. Readers require the configured version and suite before they decapsulate, and they require the authenticated final frame. Existing PXAE and KMS records keep their own readers.
+
+Verify the recipient's public key through a trusted channel. Anyone with that public key can encrypt a message to the recipient. The application supplies sender authentication, key selection and rotation, and replay protection. Use separate recipient keys for the two suites. Treat plaintext from streaming reads as incomplete until final authentication succeeds.
+
+## Associated data
+
+`EncryptionPlugin`, `PostQuantumEncryptionPlugin`, and `KmsEncryptionPlugin` accept an optional `associatedData` byte array up to 64 KiB. Use it to bind encrypted data to application-owned context such as a tenant or record ID. Derive those bytes from trusted context on both sides and use a consistent encoding. The plugin binds a domain-separated digest at construction and the encrypted packet carries no copy of the metadata. For record-specific context, configure the plugin with the expected record's bytes.
+
+The reader must supply exactly the bytes used by the writer for authentication to succeed. Omit the option for packets originally written without it. With associated data configured, unversioned legacy packets are rejected even when legacy decryption is enabled.
 
 ## Failure behavior
 
