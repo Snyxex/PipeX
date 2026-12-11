@@ -16,3 +16,30 @@ node native/smoke.mjs
 
 The smoke uses the built package entry point as the reference. Run
 `npm run build` first if the package output is missing or stale.
+
+## M03f native compatibility gate
+
+The native manifest smoke exercises both directions with the existing TypeScript
+MessagePack implementation. It compares decoded semantics, not byte identity
+with every current TypeScript writer representation. The historical header is
+also checked byte for byte.
+
+Run the commands above followed by:
+
+```sh
+node native/manifest-smoke.mjs
+```
+
+Jenkins requires rustup on the administrator-provisioned Linux agent and
+installs the pinned Rust 1.88.0 toolchain with rustfmt and Clippy. Missing tools
+or a failing check fail the build; the native gate is not optional.
+The existing same-repository/main-only PR restriction remains unchanged.
+Stacked PRs targeting a migration branch are rejected by that policy.
+Use eligible branch builds for development feedback; those builds do not
+replace final PR validation against main.
+
+The manifest NAPI functions are internal test interfaces, not npm exports.
+JavaScript argument conversion happens before the Rust limits and may allocate
+or normalize strings. This interface is not approved for untrusted production
+inputs. Unsupported manifest representations remain on the existing TS path.
+No change to the default production implementation is made.
