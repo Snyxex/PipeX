@@ -43,3 +43,13 @@ JavaScript argument conversion happens before the Rust limits and may allocate
 or normalize strings. This interface is not approved for untrusted production
 inputs. Unsupported manifest representations remain on the existing TS path.
 No change to the default production implementation is made.
+
+## Native migration runtime support
+
+The native generation raises the minimum Node.js version to 24. Node.js 22
+is intentionally no longer supported for this generation. CI validates Node 24
+and 26; the existing released TypeScript generation retains its historical
+support policy. This is a breaking runtime requirement, not a claim that every
+Node 24 patch provides every optional post-quantum capability. Existing runtime
+capability checks remain mandatory. No release or version bump is performed in
+this migration draft.
