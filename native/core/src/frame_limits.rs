@@ -47,11 +47,25 @@ impl Scanner {
     }
 
     /// Return the cumulative completed frame count. A scan failure is terminal.
-    pub fn scan(&mut self, mut chunk: &[u8]) -> Result<u64, Error> {
+    pub fn scan(&mut self, chunk: &[u8]) -> Result<u64, Error> {
+        self.scan_with_boundaries(chunk, |_| {})
+    }
+
+    /// Report completed frame ends as exclusive offsets within this chunk.
+    /// No offset is reported for an incomplete or rejected frame. Earlier
+    /// callbacks remain observable if a later frame fails in the same chunk.
+    /// The caller owns the input and must not treat a boundary as authentication.
+    pub fn scan_with_boundaries(
+        &mut self,
+        mut chunk: &[u8],
+        mut on_boundary: impl FnMut(usize),
+    ) -> Result<u64, Error> {
+        let chunk_len = chunk.len();
         if let Some(error) = self.failure {
             return Err(error);
         }
         while let Some((&byte, rest)) = chunk.split_first() {
+            let previous_frames = self.frames;
             let result = match self.state {
                 State::Payload(left) => {
                     let n = usize::try_from(left).unwrap_or(usize::MAX).min(chunk.len());
@@ -67,6 +81,9 @@ impl Scanner {
             if let Err(error) = result.and_then(|()| self.complete()) {
                 self.failure = Some(error);
                 return Err(error);
+            }
+            if self.frames != previous_frames {
+                on_boundary(chunk_len - chunk.len());
             }
         }
         Ok(self.frames)

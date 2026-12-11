@@ -29,7 +29,8 @@ fn ts_frame_vectors_whole_and_fragmented() {
         for split in 0..=data.len() {
             let mut scanner = new();
             let (a, b) = data.split_at(split);
-            let first = scanner.scan(a);
+            let mut observed = Vec::new();
+            let first = scanner.scan_with_boundaries(a, |end| observed.push(end));
             if let Ok(offsets) = &ends {
                 assert_eq!(
                     first,
@@ -38,9 +39,12 @@ fn ts_frame_vectors_whole_and_fragmented() {
                 );
             }
             let result = first
-                .and_then(|_| scanner.scan(b))
+                .and_then(|_| scanner.scan_with_boundaries(b, |end| observed.push(split + end)))
                 .and_then(|_| scanner.finish());
             assert_eq!(result, expected, "{name} at {split}");
+            if let Ok(offsets) = &ends {
+                assert_eq!(&observed, offsets, "{name} boundaries at {split}");
+            }
         }
         let mut scanner = new();
         let scanned = data
@@ -55,4 +59,44 @@ fn ts_frame_vectors_whole_and_fragmented() {
             "{name} bytewise"
         );
     }
+}
+
+#[test]
+fn boundaries_before_terminal_error_are_reported_once() {
+    let mut scanner = Scanner::new(16, 2);
+    let mut ends = Vec::new();
+    assert_eq!(
+        scanner.scan_with_boundaries(&[0x01, 0x02, 0xc1], |end| ends.push(end)),
+        Err(Error::Invalid)
+    );
+    assert_eq!(ends, vec![1, 2]);
+    assert_eq!(
+        scanner.scan_with_boundaries(&[0x03], |_| panic!("terminal scanner emitted a boundary")),
+        Err(Error::Invalid)
+    );
+    assert_eq!(scanner.finish(), Err(Error::Invalid));
+}
+
+#[test]
+fn incomplete_and_over_count_frames_do_not_emit_boundaries() {
+    let mut scanner = Scanner::new(16, 1);
+    let mut ends = Vec::new();
+    assert_eq!(
+        scanner.scan_with_boundaries(&[0xa2, b'a'], |end| ends.push(end)),
+        Ok(0)
+    );
+    assert!(ends.is_empty());
+    assert_eq!(
+        scanner.scan_with_boundaries(&[b'b', 0x01], |end| ends.push(end)),
+        Err(Error::Count)
+    );
+    assert_eq!(ends, vec![1]);
+    assert_eq!(scanner.finish(), Err(Error::Count));
+
+    let mut scanner = Scanner::new(16, 1);
+    assert_eq!(
+        scanner.scan_with_boundaries(&[0xa2, b'a'], |_| panic!("incomplete frame")),
+        Ok(0)
+    );
+    assert_eq!(scanner.finish(), Err(Error::Incomplete));
 }
