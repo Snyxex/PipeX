@@ -6,6 +6,7 @@ pub mod hmac_wire;
 pub mod manifest;
 pub mod pipeline;
 pub mod pxae_wire;
+pub mod pxkm_wire;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum LimitExceeded {
