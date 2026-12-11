@@ -100,3 +100,68 @@ fn structural_success_does_not_authenticate_ciphertext() {
         assert!(scan(&bytes, limits()).is_ok());
     }
 }
+
+#[test]
+fn frame_views_preserve_historical_packet_bytes() {
+    use pipex_core::pxae_wire::{parse_frame, HEADER_BYTES};
+    for (_, bytes) in packets() {
+        let header = parse_header(&bytes, limits()).unwrap();
+        let mut rest = &bytes[HEADER_BYTES..];
+        for sequence in 0..4 {
+            let (frame, remaining) = parse_frame(rest, sequence, header.frame_size).unwrap();
+            assert_eq!(frame.sequence, sequence);
+            assert_eq!(frame.header.len(), 13);
+            assert_eq!(frame.tag.len(), 16);
+            assert_eq!(frame.is_final, sequence == 3);
+            assert_eq!(frame.ciphertext.len(), [16, 16, 4, 0][sequence as usize]);
+            assert_eq!(frame.header.as_ptr(), rest.as_ptr());
+            assert_eq!(rest.len() - remaining.len(), 29 + frame.ciphertext.len());
+            rest = remaining;
+        }
+        assert!(rest.is_empty());
+    }
+}
+
+#[test]
+fn nonce_and_context_match_wire_contract() {
+    use pipex_core::pxae_wire::{hkdf_info, nonce, ASSOCIATED_DATA_DOMAIN};
+    assert_eq!(nonce(0), [0; 12]);
+    assert_eq!(
+        nonce(0x0102_0304_0506_0708),
+        [0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]
+    );
+    assert_eq!(nonce(u64::MAX), [0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255]);
+    assert_eq!(hkdf_info(Algorithm::Aes256Gcm), b"PipeX AEAD framed v1:aes-256-gcm");
+    assert_eq!(hkdf_info(Algorithm::ChaCha20Poly1305), b"PipeX AEAD framed v1:chacha20-poly1305");
+    assert_eq!(ASSOCIATED_DATA_DOMAIN, b"PipeX associated data v1\0");
+}
+
+#[test]
+fn aad_preserves_exact_order_and_optional_binding() {
+    use pipex_core::pxae_wire::{frame_aad, parse_frame, HEADER_BYTES};
+    for (_, bytes) in packets() {
+        let header = parse_header(&bytes, limits()).unwrap();
+        let (frame, _) = parse_frame(&bytes[HEADER_BYTES..], 0, header.frame_size).unwrap();
+        let unbound = frame_aad(header.bytes, None, frame.header).unwrap();
+        assert_eq!(unbound.as_ref(), &bytes[..41]);
+        let binding = [0x42; 64];
+        let bound = frame_aad(header.bytes, Some(&binding), frame.header).unwrap();
+        assert_eq!(bound.as_ref(), &[header.bytes, &binding, frame.header].concat());
+        assert_eq!(bound.as_ref().len(), 105);
+        assert!(matches!(frame_aad(header.bytes, Some(&[]), frame.header), Err(Error::Binding)));
+        assert!(matches!(frame_aad(&[], None, frame.header), Err(Error::Header)));
+    }
+}
+
+#[test]
+fn borrowed_frame_parser_rejects_bad_lengths_and_sequence() {
+    use pipex_core::pxae_wire::{parse_frame, HEADER_BYTES};
+    for (_, bytes) in packets() {
+        let rest = &bytes[HEADER_BYTES..];
+        for end in 0..45 {
+            assert!(parse_frame(&rest[..end], 0, 16).is_err());
+        }
+        assert!(matches!(parse_frame(rest, 1, 16), Err(Error::Sequence)));
+        assert!(matches!(parse_frame(rest, 0, 15), Err(Error::FrameLimit)));
+    }
+}
