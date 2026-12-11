@@ -69,3 +69,22 @@ No per-request AbortSignal bridge or prompt rejection timer is exposed yet.
 Errors are internal typed debug labels, not the public SDK error contract.
 The addon is not exported by the package and production routing is unchanged.
 The smoke and Rust build have not been executed in the authoring environment.
+
+## M07b internal cancellable request bridge
+
+NativeEngine.startIdentity returns a single-consumption NativeRequest.
+Cancellation remains available after wait transfers the receiver to AsyncTask.
+The internal TypeScript adapter rejects promptly on AbortSignal and observes
+the actual native promise, optionally tracking it for SDK admission. A late
+result is not forwarded. Native work retains its operation lease until it
+settles. Cancellation is cooperative; it does not interrupt blocking I/O.
+The existing native deadline remains checked in workers, not an independent
+prompt rejection timer. Callers can supply a timeout AbortSignal.
+Error translation currently matches exact internal labels; a structured,
+versioned error protocol is still required before public routing. Unknown
+native errors are sanitized. A libuv worker is still occupied by each wait;
+completion notification without blocking libuv remains outstanding.
+Run `node native/async-bridge-smoke.mjs` after the addon and SDK build.
+The smoke includes a controlled pending promise to test cancellation races.
+Compilation and runtime tests have not been performed in the authoring
+environment. No dependency, lockfile, release or production routing changes.
