@@ -51,11 +51,7 @@ pub fn decode_manifest(input: Buffer, max_frame_bytes: f64) -> Result<ManifestSn
 /// Internal migration test binding. JS argument conversion precedes core limits;
 /// do not expose this entry point to untrusted production input.
 #[napi]
-pub fn encode_manifest(
-    plugins: Vec<String>,
-    ts: f64,
-    max_frame_bytes: f64,
-) -> Result<Buffer> {
+pub fn encode_manifest(plugins: Vec<String>, ts: f64, max_frame_bytes: f64) -> Result<Buffer> {
     if !(0.0..=9_007_199_254_740_991.0).contains(&ts) || ts.fract() != 0.0 {
         return Err(Error::new(Status::InvalidArg, "Expected a safe timestamp"));
     }
