@@ -57,3 +57,28 @@ the terminal marker. Five Rust tests cover exact bytes, all two-part
 splits, bytewise input, empty frames, invalid headers, truncated prefixes,
 trailing data, limits and consumer failures. Tests are authored, not run.
 No public routing, native worker execution or dependency changes.
+
+## M06e — Native thread executor
+
+Pool runs trusted native function pointers on persistent Rust threads.
+Mutex/Condvar coordinate the existing FIFO scheduler. Tickets have unique
+pool-local IDs, individual cancellation and one result channel. Absolute
+deadlines include queued time; checks occur before and after the task,
+and cooperative tasks must poll Context during work. Queued cancellation
+and expiry are settled on dispatch (or force stop), not immediately.
+Admission charges input Vec capacity until execution exits. This is not a
+whole-process memory cap: task working memory and completed results retained
+by tickets are outside this budget. Tasks must respect max_output before
+allocation; the executor additionally checks returned length.
+Unwinding task panics are mapped to a typed error and release the slot;
+abort-mode panics cannot be caught, and the process panic hook may log.
+Production panic redaction and non-panicking provider review are required.
+Graceful shutdown drains; force stop aborts pending jobs and signals active
+jobs. A shutdown timeout requests stop but does not kill a native thread.
+A later shutdown can join; Drop requests stop without waiting indefinitely.
+Explicit shutdown is required for a join guarantee. Non-cooperative tasks
+may outlive Pool. No JavaScript callback execution, NAPI async bridge,
+preemptive cancellation or production routing. Blocking wait/shutdown
+must not execute on the Node event loop.
+Six Rust tests cover execution, admission, deadlines, cancellation, panic,
+output limit, drain and stop. Authored, not compiled or executed.
