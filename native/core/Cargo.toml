@@ -1,0 +1,5 @@
+[package]
+name = "pipex-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
