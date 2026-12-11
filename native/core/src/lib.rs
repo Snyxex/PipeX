@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+pub mod pipeline;
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum LimitExceeded {
     Input,
@@ -12,13 +14,12 @@ pub fn identity<T: AsRef<[u8]>>(
     max_input: u64,
     max_output: u64,
 ) -> Result<T, LimitExceeded> {
-    let length = input.as_ref().len() as u64;
-    if length > max_input {
-        return Err(LimitExceeded::Input);
-    }
-    if length > max_output {
-        return Err(LimitExceeded::Output);
-    }
+    let limits = pipeline::Limits {
+        max_input,
+        max_output,
+    };
+    limits.check_input(input.as_ref().len())?;
+    limits.check_output(input.as_ref().len())?;
     Ok(input)
 }
 
