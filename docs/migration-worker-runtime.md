@@ -42,3 +42,18 @@ A separate unit must implement and validate native PXWK framing.
 Six Rust tests cover FIFO, admission, active limits, pending cancellation,
 draining, stop and configuration. Tests not compiled or executed.
 No production routing, thread creation, dependency or lockfile changes.
+
+## M06d — PXWK wire implementation
+
+The incremental Rust decoder accepts arbitrary fragmentation, including
+zero-length frames, and buffers at most one frame's logical payload.
+It checks input, frame size and count before collecting each payload,
+requires the terminal marker and rejects trailing data. Errors are sticky.
+The synchronous consumer receives complete opaque frames; transformed
+output accounting and async worker dispatch remain external. Allocation
+is incremental, not a reservation based solely on a declared frame size.
+The batch encoder sizes the framed output before allocation and reserves
+the terminal marker. Five Rust tests cover exact bytes, all two-part
+splits, bytewise input, empty frames, invalid headers, truncated prefixes,
+trailing data, limits and consumer failures. Tests are authored, not run.
+No public routing, native worker execution or dependency changes.
