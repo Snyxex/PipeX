@@ -134,3 +134,26 @@ timeouts, retries, asynchronous cancellation races, and
 asynchronous work that outlives a rejected request require separate acceptance
 before any production routing. No Rust-to-JavaScript mapping for new failures is
 part of this draft.
+
+## M03a frame scanner
+
+The unpublished Rust core scans chunks without decoding values. It keeps a
+remaining-value counter for nested containers, a partial length header and a
+payload byte count. Chunk memory belongs to the caller. The shared vectors in
+`test/fixtures/frame-limits.txt` pin end offsets and rejection categories against
+the TS batch assertion and stream transform. Both suites exercise every two-part
+split and byte-at-a-time input. The empty input contains zero frames.
+
+These fixtures cover structural acceptance for nonnegative integer limits within
+the JavaScript safe-integer range. Decoded extension values, malformed JS limit
+arguments and stream output already delivered before a later error are outside
+this comparison. Rust reports cumulative completed frames for successful chunks.
+
+### Subsequent review units
+
+1. Capture the existing binary/stream manifest writer and reader profiles,
+   including timestamp normalization and legacy fixtures. Review the wire and
+   manifest logic separately before connecting any native reader.
+2. Establish reference inputs and expected verification or rejection from
+   `test/unit/plugins.test.mjs`, `test/unit/typed-errors.test.mjs` and
+   `test/security/zstd-compression.test.mjs` before any hash or compression port.
