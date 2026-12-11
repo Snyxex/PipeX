@@ -63,3 +63,13 @@ and key derivation, exact legacy and AAD interoperability, streaming and
 NAPI integration. PXKM and PXKQ are separate review units. Rust tests,
 formatting and Clippy remain unexecuted in the authoring environment.
 Production remains TypeScript. No merge or release.
+
+## M05b — Provider context preparation
+
+The core now exposes borrowed single-frame parsing, exact sequence nonce bytes,
+HKDF info prefixes and fixed-size AAD assembly (41 bytes without binding,
+105 with binding). The single-frame parser does not replace aggregate packet
+validation. It does not authenticate ciphertext. The SHA-512 binding, HKDF,
+secure randomness, actual AEAD operations and secret zeroization remain pending.
+Four additional Rust tests exercise the historical packet frames and exact
+context bytes. Tests have not been executed in the authoring environment.
