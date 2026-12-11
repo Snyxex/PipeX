@@ -130,7 +130,7 @@ fn provider_output_cannot_exceed_budget_even_if_error_is_ignored() {
         ) -> Result<(), Error> {
             out.write_all(b"ab").unwrap();
             assert!(out.write_all(b"c").is_err());
-            assert!(out.write_all(b"").is_err());
+            assert!(out.write(b"").is_err());
             Ok(())
         }
 
