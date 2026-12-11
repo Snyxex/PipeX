@@ -88,3 +88,21 @@ Run `node native/async-bridge-smoke.mjs` after the addon and SDK build.
 The smoke includes a controlled pending promise to test cancellation races.
 Compilation and runtime tests have not been performed in the authoring
 environment. No dependency, lockfile, release or production routing changes.
+
+## M07c internal backend selection
+
+The identity-only seam in backend.ts defaults to TypeScript. Explicit
+native-experimental mode loads the fixed repository-local addon and
+requires internal protocol version 1. No auto fallback, download or
+caller-specified addon path. This version check occurs after loading the
+trusted local binary; it does not authenticate a binary before execution.
+Capabilities describe only this seam, not the existing public SDK.
+Both modes enforce identity byte limits and pre-abort checks. Native
+mode additionally uses the worker admission and cancellation bridge.
+TypeScript mode is a buffer-copy reference, not a full DataEngine backend;
+its operation concurrency and task tracking are not equivalent yet.
+Close is idempotent and rejects new work. No changes to public package
+exports, routing or dependencies. The native backend smoke requires the
+built addon and SDK; missing-addon and ABI mismatch tests remain open.
+Run node native/backend-smoke.mjs after the existing build steps.
+Compilation and runtime validation remain outstanding.
