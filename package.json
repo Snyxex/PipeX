@@ -60,7 +60,7 @@
   "license": "MIT",
   "packageManager": "npm@12.2.3",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

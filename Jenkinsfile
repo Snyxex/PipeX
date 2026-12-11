@@ -49,7 +49,7 @@ pipeline {
 
     stage('Install current Node.js LTS patches') {
       steps {
-        sh 'mise install node@22 node@24 node@26'
+        sh 'mise install node@24 node@26'
       }
     }
 
@@ -90,27 +90,6 @@ pipeline {
       post {
         always {
           junit testResults: '.artifacts/junit/node26/*.xml', allowEmptyResults: true, skipPublishingChecks: false
-        }
-      }
-    }
-
-    stage('Quality / Node 22') {
-      steps {
-        sh '''
-          set -eu
-          mise exec node@22 -- bash -c '
-            set -eu
-            node --version
-            npm --version
-            npm ci --ignore-scripts --no-audit --no-fund
-            export PIPEX_JUNIT_DIR="$WORKSPACE/.artifacts/junit/node22"
-            npm run quality:ci
-          '
-        '''
-      }
-      post {
-        always {
-          junit testResults: '.artifacts/junit/node22/*.xml', allowEmptyResults: true, skipPublishingChecks: false
         }
       }
     }
