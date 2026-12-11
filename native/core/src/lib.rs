@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod frame_limits;
+pub mod hmac_wire;
 pub mod manifest;
 pub mod pipeline;
 
