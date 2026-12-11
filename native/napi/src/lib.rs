@@ -134,6 +134,20 @@ impl NativeEngine {
     /// synchronous, while the result wait is delegated to libuv.
     #[napi]
     pub fn run_identity(&self, input: Buffer) -> Result<AsyncTask<IdentityWait>> {
+        let request = self.submit_identity(input)?;
+        Ok(AsyncTask::new(IdentityWait { request: Some(request) }))
+    }
+
+    #[napi]
+    pub fn start_identity(&self, input: Buffer) -> Result<NativeRequest> {
+        let request = self.submit_identity(input)?;
+        Ok(NativeRequest {
+            token: request.cancellation_token(),
+            request: Some(request),
+        })
+    }
+
+    fn submit_identity(&self, input: Buffer) -> Result<engine_runtime::Request> {
         let engine = self.engine.as_ref().ok_or_else(closed_error)?;
         if input.len() > self.max_input {
             return Err(engine_error(engine_runtime::Error::InputLimit));
@@ -142,8 +156,7 @@ impl NativeEngine {
         snapshot.try_reserve_exact(input.len())
             .map_err(|_| Error::new(Status::GenericFailure, "[PipeX] Native allocation failed"))?;
         snapshot.extend_from_slice(input.as_ref());
-        let request = engine.submit(snapshot, identity_task).map_err(engine_error)?;
-        Ok(AsyncTask::new(IdentityWait { request: Some(request) }))
+        engine.submit(snapshot, identity_task).map_err(engine_error)
     }
 
     #[napi]
@@ -194,5 +207,28 @@ impl Task for CloseWait {
 
     fn resolve(&mut self, _: Env, _: Self::Output) -> Result<Self::JsValue> {
         Ok(true)
+    }
+}
+
+#[napi]
+pub struct NativeRequest {
+    token: pipex_core::operation_runtime::Token,
+    request: Option<engine_runtime::Request>,
+}
+
+#[napi]
+impl NativeRequest {
+    #[napi]
+    pub fn cancel(&self) {
+        self.token.cancel();
+    }
+
+    /// Consume the receiver once while preserving independent cancellation.
+    #[napi]
+    pub fn wait(&mut self) -> Result<AsyncTask<IdentityWait>> {
+        let request = self.request.take().ok_or_else(|| {
+            Error::new(Status::InvalidArg, "[PipeX] Native request already consumed")
+        })?;
+        Ok(AsyncTask::new(IdentityWait { request: Some(request) }))
     }
 }
