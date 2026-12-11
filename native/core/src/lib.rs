@@ -9,6 +9,7 @@ pub mod pipeline;
 pub mod pxae_wire;
 pub mod pxkm_wire;
 pub mod pxkq_wire;
+pub mod pxwk_wire;
 pub mod signature_policy;
 pub mod stream_runtime;
 pub mod worker_scheduler;
