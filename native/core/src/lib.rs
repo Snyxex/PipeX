@@ -11,6 +11,7 @@ pub mod pxkm_wire;
 pub mod pxkq_wire;
 pub mod signature_policy;
 pub mod stream_runtime;
+pub mod worker_scheduler;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum LimitExceeded {
