@@ -1,5 +1,5 @@
 use pipex_core::frame_limits::Error as FrameError;
-use pipex_core::manifest::{decode, Error};
+use pipex_core::manifest::{decode, encode, Error};
 
 const LEGACY: &[u8] = b"\xde\x00\x03\xa9__pipex_v\x01\xa7plugins\x90\xa2ts\x00";
 const PREFIX: &[u8] = b"\x83\xa9__pipex_v\x01\xa7plugins\x90\xa2ts";
@@ -77,4 +77,55 @@ fn plugin_length_uses_utf16_code_units() {
     let bytes = header_with_plugin(&accepted);
     assert_eq!(decode(&bytes, 4096).unwrap().plugins, vec![accepted.as_str()]);
     assert_eq!(decode(&header_with_plugin(&rejected), 4096), Err(Error::Shape));
+}
+
+#[test]
+fn encoder_matches_legacy_header_and_numeric_vectors() {
+    assert_eq!(encode(&[], 0, 27).unwrap(), LEGACY);
+    for (timestamp, suffix) in [
+        (127, vec![0x7f]),
+        (128, vec![0xcc, 0x80]),
+        (256, vec![0xcd, 0x01, 0x00]),
+        (65536, vec![0xce, 0x00, 0x01, 0x00, 0x00]),
+        (4294967296, vec![0xcb, 0x41, 0xf0, 0, 0, 0, 0, 0, 0]),
+    ] {
+        let bytes = encode(&[], timestamp, 128).unwrap();
+        assert_eq!(&bytes[26..], suffix.as_slice());
+        assert_eq!(decode(&bytes, 128).unwrap().timestamp_ms, timestamp);
+    }
+}
+
+#[test]
+fn encoder_round_trips_array_and_string_size_boundaries() {
+    for count in [0, 15, 16, 256] {
+        let plugins = vec!["x"; count];
+        let bytes = encode(&plugins, 9_007_199_254_740_991, 4096).unwrap();
+        let decoded = decode(&bytes, 4096).unwrap();
+        assert_eq!(decoded.plugins, plugins);
+        assert_eq!(decoded.timestamp_ms, 9_007_199_254_740_991);
+        assert_eq!(
+            encode(&plugins, decoded.timestamp_ms, bytes.len() as u64 - 1),
+            Err(Error::Frame(FrameError::Size))
+        );
+        assert_eq!(
+            encode(&plugins, decoded.timestamp_ms, bytes.len() as u64).unwrap(),
+            bytes
+        );
+    }
+    for n in [0, 31, 32, 255, 256] {
+        let plugin = "x".repeat(n);
+        let bytes = encode(&[&plugin], 0, 4096).unwrap();
+        assert_eq!(decode(&bytes, 4096).unwrap().plugins, vec![plugin.as_str()]);
+    }
+    let unicode = "😀".repeat(128);
+    let bytes = encode(&[&unicode], 0, 4096).unwrap();
+    assert_eq!(decode(&bytes, 4096).unwrap().plugins, vec![unicode.as_str()]);
+}
+
+#[test]
+fn encoder_rejects_invalid_shape_and_output_budget() {
+    assert_eq!(encode(&[], 0, 26), Err(Error::Frame(FrameError::Size)));
+    assert_eq!(encode(&[], 9_007_199_254_740_992, 128), Err(Error::Shape));
+    assert_eq!(encode(&["x"; 257], 0, 4096), Err(Error::Shape));
+    assert_eq!(encode(&[&"😀".repeat(129)], 0, 4096), Err(Error::Shape));
 }
