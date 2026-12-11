@@ -63,3 +63,136 @@ pub fn encode_manifest(plugins: Vec<String>, ts: f64, max_frame_bytes: f64) -> R
         .map(Buffer::from)
         .map_err(manifest_error)
 }
+
+use napi::{bindgen_prelude::AsyncTask, Env, Task};
+use pipex_core::{engine_runtime, worker_pool};
+use std::time::Duration;
+
+#[napi(object)]
+pub struct NativeEngineConfig {
+    pub max_operations: f64,
+    pub max_input: f64,
+    pub max_output: f64,
+    pub timeout_ms: f64,
+    pub worker_threads: f64,
+    pub worker_queue: f64,
+    pub worker_input_budget: f64,
+}
+
+fn platform_limit(value: f64) -> Result<usize> {
+    usize::try_from(byte_limit(value)?)
+        .map_err(|_| Error::new(Status::InvalidArg, "Limit exceeds platform range"))
+}
+
+fn timer_limit(value: f64) -> Result<u64> {
+    if !(0.0..=2_147_483_647.0).contains(&value) || value.fract() != 0.0 {
+        return Err(Error::new(Status::InvalidArg, "Invalid timeout"));
+    }
+    Ok(value as u64)
+}
+
+fn engine_error(error: engine_runtime::Error) -> Error {
+    Error::new(Status::GenericFailure, format!("[PipeX] Native engine: {error:?}"))
+}
+
+fn closed_error() -> Error {
+    Error::new(Status::GenericFailure, "[PipeX] Native engine closed")
+}
+
+fn identity_task(input: Vec<u8>, context: &worker_pool::Context) -> std::result::Result<Vec<u8>, worker_pool::Error> {
+    context.check()?;
+    Ok(input)
+}
+
+/// Internal migration interface, not exported by the TypeScript package.
+#[napi]
+pub struct NativeEngine {
+    engine: Option<engine_runtime::Engine>,
+    max_input: usize,
+}
+
+#[napi]
+impl NativeEngine {
+    #[napi(constructor)]
+    pub fn new(config: NativeEngineConfig) -> Result<Self> {
+        let config = engine_runtime::Config {
+            max_operations: platform_limit(config.max_operations)?,
+            max_input: platform_limit(config.max_input)?,
+            max_output: platform_limit(config.max_output)?,
+            timeout_ms: timer_limit(config.timeout_ms)?,
+            worker_threads: platform_limit(config.worker_threads)?,
+            worker_queue: platform_limit(config.worker_queue)?,
+            worker_input_budget: platform_limit(config.worker_input_budget)?,
+        };
+        Ok(Self {
+            engine: Some(engine_runtime::Engine::new(config).map_err(engine_error)?),
+            max_input: config.max_input,
+        })
+    }
+
+    /// Snapshot JS-owned bytes before leaving the JS thread. Admission is
+    /// synchronous, while the result wait is delegated to libuv.
+    #[napi]
+    pub fn run_identity(&self, input: Buffer) -> Result<AsyncTask<IdentityWait>> {
+        let engine = self.engine.as_ref().ok_or_else(closed_error)?;
+        if input.len() > self.max_input {
+            return Err(engine_error(engine_runtime::Error::InputLimit));
+        }
+        let mut snapshot = Vec::new();
+        snapshot.try_reserve_exact(input.len())
+            .map_err(|_| Error::new(Status::GenericFailure, "[PipeX] Native allocation failed"))?;
+        snapshot.extend_from_slice(input.as_ref());
+        let request = engine.submit(snapshot, identity_task).map_err(engine_error)?;
+        Ok(AsyncTask::new(IdentityWait { request: Some(request) }))
+    }
+
+    #[napi]
+    pub fn active_operations(&self) -> Result<f64> {
+        Ok(self.engine.as_ref().ok_or_else(closed_error)?.active_operations() as f64)
+    }
+
+    /// Transfer ownership to an async shutdown task; reject future calls.
+    #[napi]
+    pub fn close(&mut self, force: bool, grace_ms: f64) -> Result<AsyncTask<CloseWait>> {
+        let grace = Duration::from_millis(timer_limit(grace_ms)?);
+        let engine = self.engine.take().ok_or_else(closed_error)?;
+        Ok(AsyncTask::new(CloseWait { engine: Some(engine), force, grace }))
+    }
+}
+
+pub struct IdentityWait {
+    request: Option<engine_runtime::Request>,
+}
+
+impl Task for IdentityWait {
+    type Output = Vec<u8>;
+    type JsValue = Buffer;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        self.request.take().ok_or_else(closed_error)?.wait().map_err(engine_error)
+    }
+
+    fn resolve(&mut self, _: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(Buffer::from(output))
+    }
+}
+
+pub struct CloseWait {
+    engine: Option<engine_runtime::Engine>,
+    force: bool,
+    grace: Duration,
+}
+
+impl Task for CloseWait {
+    type Output = ();
+    type JsValue = bool;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        self.engine.take().ok_or_else(closed_error)?
+            .shutdown(self.force, self.grace).map_err(engine_error)
+    }
+
+    fn resolve(&mut self, _: Env, _: Self::Output) -> Result<Self::JsValue> {
+        Ok(true)
+    }
+}
