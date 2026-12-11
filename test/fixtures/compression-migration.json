@@ -1,0 +1,50 @@
+[
+  {
+    "name": "empty",
+    "type": "none",
+    "inputHex": "",
+    "packetHex": "00"
+  },
+  {
+    "name": "empty",
+    "type": "gzip",
+    "inputHex": "",
+    "packetHex": "011f8b08000000000002ff03000000000000000000"
+  },
+  {
+    "name": "empty",
+    "type": "brotli",
+    "inputHex": "",
+    "packetHex": "023b"
+  },
+  {
+    "name": "empty",
+    "type": "zstd",
+    "inputHex": "",
+    "packetHex": "0328b52ffd2000010000"
+  },
+  {
+    "name": "binary",
+    "type": "none",
+    "inputHex": "506970655800ff506970655800ff506970655800ff506970655800ff",
+    "packetHex": "00506970655800ff506970655800ff506970655800ff506970655800ff"
+  },
+  {
+    "name": "binary",
+    "type": "gzip",
+    "inputHex": "506970655800ff506970655800ff506970655800ff506970655800ff",
+    "packetHex": "011f8b08000000000002ff0bc82c488d60f81f808d020082f904311c000000"
+  },
+  {
+    "name": "binary",
+    "type": "brotli",
+    "inputHex": "506970655800ff506970655800ff506970655800ff506970655800ff",
+    "packetHex": "021b1b00f88f94aced91122aedbf01b0cae0c43c91c07532"
+  },
+  {
+    "name": "binary",
+    "type": "zstd",
+    "inputHex": "506970655800ff506970655800ff506970655800ff506970655800ff",
+    "packetHex": "0328b52ffd201c6d000038506970655800ff0100fa8a11"
+  }
+]
