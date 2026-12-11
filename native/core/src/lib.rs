@@ -5,6 +5,7 @@ pub mod file_runtime;
 pub mod frame_limits;
 pub mod hmac_wire;
 pub mod manifest;
+pub mod operation_runtime;
 pub mod pipeline;
 pub mod pxae_wire;
 pub mod pxkm_wire;
