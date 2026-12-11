@@ -24,6 +24,7 @@ pub enum Error {
     Sequence,
     MissingFinal,
     Trailing,
+    Binding,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -97,9 +98,7 @@ pub fn parse_header(input: &[u8], limits: Limits) -> Result<Header<'_>, Error> {
         return Err(Error::Header);
     }
     let frame_size = u32::from_be_bytes(bytes[8..12].try_into().map_err(|_| Error::Header)?);
-    if frame_size == 0
-        || u64::from(frame_size) + FRAME_OVERHEAD > limits.max_frame_bytes
-    {
+    if frame_size == 0 || u64::from(frame_size) + FRAME_OVERHEAD > limits.max_frame_bytes {
         return Err(Error::FrameLimit);
     }
     Ok(Header {
@@ -107,6 +106,113 @@ pub fn parse_header(input: &[u8], limits: Limits) -> Result<Header<'_>, Error> {
         frame_size,
         salt: &bytes[12..28],
         bytes,
+    })
+}
+
+/// A borrowed, structurally validated frame. It is not authenticated.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Frame<'a> {
+    pub sequence: u64,
+    pub is_final: bool,
+    pub header: &'a [u8],
+    pub ciphertext: &'a [u8],
+    pub tag: &'a [u8],
+}
+
+/// Parse one frame without copying. The caller must enforce aggregate limits
+/// and final-frame ordering and authenticate all fields before using plaintext.
+pub fn parse_frame(
+    input: &[u8],
+    expected_sequence: u64,
+    frame_size: u32,
+) -> Result<(Frame<'_>, &[u8]), Error> {
+    let header = input.get(..FRAME_HEADER_BYTES).ok_or(Error::Incomplete)?;
+    let sequence = u64::from_be_bytes(header[1..9].try_into().map_err(|_| Error::Incomplete)?);
+    if sequence != expected_sequence {
+        return Err(Error::Sequence);
+    }
+    let is_final = match header[0] {
+        1 => false,
+        2 => true,
+        _ => return Err(Error::FrameType),
+    };
+    let len = u32::from_be_bytes(header[9..13].try_into().map_err(|_| Error::Incomplete)?);
+    if is_final && len != 0 {
+        return Err(Error::FrameType);
+    }
+    if len > frame_size {
+        return Err(Error::FrameLimit);
+    }
+    let end = usize::try_from(u64::from(len) + FRAME_OVERHEAD).map_err(|_| Error::Incomplete)?;
+    let packet = input.get(..end).ok_or(Error::Incomplete)?;
+    let tag_offset = end - TAG_BYTES;
+    Ok((
+        Frame {
+            sequence,
+            is_final,
+            header,
+            ciphertext: &packet[FRAME_HEADER_BYTES..tag_offset],
+            tag: &packet[tag_offset..],
+        },
+        &input[end..],
+    ))
+}
+
+/// Derive the wire nonce from the frame sequence. Safe only with a fresh
+/// per-packet derived key and a sequence that never repeats under that key.
+pub fn nonce(sequence: u64) -> [u8; 12] {
+    let mut bytes = [0; 12];
+    bytes[4..].copy_from_slice(&sequence.to_be_bytes());
+    bytes
+}
+
+/// Exact HKDF info prefix for the existing algorithm. For keyContext the
+/// caller must append NUL and the SHA-512 digest of the enclosing header.
+pub fn hkdf_info(algorithm: Algorithm) -> &'static [u8] {
+    match algorithm {
+        Algorithm::Aes256Gcm => b"PipeX AEAD framed v1:aes-256-gcm",
+        Algorithm::ChaCha20Poly1305 => b"PipeX AEAD framed v1:chacha20-poly1305",
+    }
+}
+
+pub const ASSOCIATED_DATA_DOMAIN: &[u8] = b"PipeX associated data v1\0";
+pub const MAX_ASSOCIATED_DATA_BYTES: usize = 65536;
+
+/// Fixed-size AAD storage. The optional binding must already be computed
+/// using the reference domain-separated SHA-512 algorithm.
+pub struct FrameAad {
+    bytes: [u8; 105],
+    len: usize,
+}
+
+impl AsRef<[u8]> for FrameAad {
+    fn as_ref(&self) -> &[u8] {
+        &self.bytes[..self.len]
+    }
+}
+
+pub fn frame_aad(
+    global_header: &[u8],
+    binding: Option<&[u8]>,
+    frame_header: &[u8],
+) -> Result<FrameAad, Error> {
+    if global_header.len() != HEADER_BYTES || frame_header.len() != FRAME_HEADER_BYTES {
+        return Err(Error::Header);
+    }
+    let mut bytes = [0; 105];
+    bytes[..HEADER_BYTES].copy_from_slice(global_header);
+    let mut offset = HEADER_BYTES;
+    if let Some(binding) = binding {
+        if binding.len() != 64 {
+            return Err(Error::Binding);
+        }
+        bytes[offset..offset + 64].copy_from_slice(binding);
+        offset += 64;
+    }
+    bytes[offset..offset + FRAME_HEADER_BYTES].copy_from_slice(frame_header);
+    Ok(FrameAad {
+        bytes,
+        len: offset + FRAME_HEADER_BYTES,
     })
 }
 
