@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod frame_limits;
+pub mod manifest;
 pub mod pipeline;
 
 #[derive(Debug, PartialEq, Eq)]
