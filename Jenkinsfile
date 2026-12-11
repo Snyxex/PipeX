@@ -134,6 +134,7 @@ pipeline {
           cp target/debug/libpipex_napi.so target/pipex_napi.node
           mise exec node@24 -- node native/smoke.mjs
           mise exec node@24 -- node native/manifest-smoke.mjs
+          mise exec node@24 -- node native/engine-smoke.mjs
         '''
       }
     }
