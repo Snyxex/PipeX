@@ -53,3 +53,19 @@ support policy. This is a breaking runtime requirement, not a claim that every
 Node 24 patch provides every optional post-quantum capability. Existing runtime
 capability checks remain mandatory. No release or version bump is performed in
 this migration draft.
+
+## M07a internal engine bridge
+
+Run `node native/engine-smoke.mjs` after the existing native build.
+NativeEngine accepts explicit numeric configuration and exposes an async
+identity operation, active-operation count and async close. Input is copied
+into Rust-owned memory before dispatch. The existing per-engine worker and
+operation budgets apply after snapshot allocation. The native task is
+submitted synchronously; libuv AsyncTask waits on the result off the JS
+thread. This consumes a libuv worker while waiting, so it is not the final
+scalable async design. Thread startup and input copy occur synchronously.
+Close consumes the engine; timeout may leave non-cooperative work running.
+No per-request AbortSignal bridge or prompt rejection timer is exposed yet.
+Errors are internal typed debug labels, not the public SDK error contract.
+The addon is not exported by the package and production routing is unchanged.
+The smoke and Rust build have not been executed in the authoring environment.
