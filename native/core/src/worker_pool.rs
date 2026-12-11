@@ -1,4 +1,5 @@
 //! Trusted native binary jobs; no JavaScript callbacks or NAPI entry points.
+use crate::operation_runtime::{self, Work};
 use crate::worker_scheduler::{self, Scheduler, State};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,12 +26,20 @@ pub struct Context {
     stopping: Arc<AtomicBool>,
     deadline: Option<Instant>,
     pub max_output: usize,
+    work: Option<Work>,
 }
 
 impl Context {
     pub fn check(&self) -> Result<(), Error> {
         if self.cancelled.load(Ordering::Acquire) || self.stopping.load(Ordering::Acquire) {
             return Err(Error::Aborted);
+        }
+        if let Some(work) = &self.work {
+            work.token().check().map_err(|error| match error {
+                operation_runtime::Error::Aborted => Error::Aborted,
+                operation_runtime::Error::Timeout => Error::Timeout,
+                _ => Error::Task,
+            })?;
         }
         if self.deadline.is_some_and(|deadline| Instant::now() >= deadline) {
             return Err(Error::Timeout);
@@ -147,6 +156,29 @@ impl Pool {
         deadline: Option<Instant>,
         task: Task,
     ) -> Result<Ticket, Error> {
+        self.submit_inner(input, max_output, deadline, task, None)
+    }
+
+    /// Keep the operation lease inside the queued/running job, not its ticket.
+    pub(crate) fn submit_tracked(
+        &self,
+        input: Vec<u8>,
+        max_output: usize,
+        work: Work,
+        task: Task,
+    ) -> Result<Ticket, Error> {
+        let deadline = work.token().deadline();
+        self.submit_inner(input, max_output, deadline, task, Some(work))
+    }
+
+    fn submit_inner(
+        &self,
+        input: Vec<u8>,
+        max_output: usize,
+        deadline: Option<Instant>,
+        task: Task,
+        work: Option<Work>,
+    ) -> Result<Ticket, Error> {
         let charge = input.capacity();
         let mut queue = self.shared.lock();
         if queue.scheduler.state() != State::Open {
@@ -168,6 +200,7 @@ impl Pool {
                 stopping: self.shared.stopping.clone(),
                 deadline,
                 max_output,
+                work,
             },
             result: sender,
         };
@@ -207,7 +240,10 @@ impl Pool {
         }
         drop(queue);
         for job in pending {
-            let _ = job.result.send(Err(Error::Aborted));
+            let Job { input, context, result, .. } = job;
+            drop(input);
+            drop(context);
+            let _ = result.send(Err(Error::Aborted));
         }
         self.shared.wake.notify_all();
     }
@@ -296,6 +332,7 @@ fn worker(shared: &Shared) {
             queue.retained -= charge;
             queue.scheduler.complete();
         }
+        drop(context);
         let _ = result.send(outcome);
         shared.wake.notify_all();
     }
