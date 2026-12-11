@@ -9,6 +9,7 @@ pub mod pxae_wire;
 pub mod pxkm_wire;
 pub mod pxkq_wire;
 pub mod signature_policy;
+pub mod stream_runtime;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum LimitExceeded {
