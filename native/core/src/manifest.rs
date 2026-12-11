@@ -138,3 +138,74 @@ pub fn decode(input: &[u8], max_frame_bytes: u64) -> Result<Manifest<'_>, Error>
         timestamp_ms: timestamp.ok_or(Error::Shape)?,
     })
 }
+
+/// Encode a canonical three-field manifest with a caller-provided timestamp.
+/// This uses MessagePack numeric tags compatible with JS Number, never BigInt.
+/// The complete output size is checked before allocation.
+pub fn encode(plugins: &[&str], timestamp_ms: u64, max_frame_bytes: u64) -> Result<Vec<u8>, Error> {
+    if plugins.len() > 256 || timestamp_ms > 9_007_199_254_740_991 {
+        return Err(Error::Shape);
+    }
+    let timestamp_len = match timestamp_ms {
+        0..=127 => 1,
+        128..=255 => 2,
+        256..=65535 => 3,
+        65536..=4294967295 => 5,
+        _ => 9,
+    };
+    // map16 header, fixed keys, version, array header and timestamp.
+    let mut size = 25 + if plugins.len() <= 15 { 1 } else { 3 } + timestamp_len;
+    // The fixed portion above is 25 bytes excluding array header and timestamp.
+    for plugin in plugins {
+        if plugin.encode_utf16().take(257).count() > 256 {
+            return Err(Error::Shape);
+        }
+        let prefix = match plugin.len() {
+            0..=31 => 1,
+            32..=255 => 2,
+            _ => 3,
+        };
+        size += prefix + plugin.len();
+    }
+    if size as u64 > max_frame_bytes {
+        return Err(Error::Frame(FrameError::Size));
+    }
+    let mut out = Vec::with_capacity(size);
+    out.extend_from_slice(b"\xde\x00\x03\xa9__pipex_v\x01\xa7plugins");
+    if plugins.len() <= 15 {
+        out.push(0x90 | plugins.len() as u8);
+    } else {
+        out.push(0xdc);
+        out.extend_from_slice(&(plugins.len() as u16).to_be_bytes());
+    }
+    for plugin in plugins {
+        match plugin.len() {
+            0..=31 => out.push(0xa0 | plugin.len() as u8),
+            32..=255 => out.extend_from_slice(&[0xd9, plugin.len() as u8]),
+            _ => {
+                out.push(0xda);
+                out.extend_from_slice(&(plugin.len() as u16).to_be_bytes());
+            }
+        }
+        out.extend_from_slice(plugin.as_bytes());
+    }
+    out.extend_from_slice(b"\xa2ts");
+    match timestamp_ms {
+        0..=127 => out.push(timestamp_ms as u8),
+        128..=255 => out.extend_from_slice(&[0xcc, timestamp_ms as u8]),
+        256..=65535 => {
+            out.push(0xcd);
+            out.extend_from_slice(&(timestamp_ms as u16).to_be_bytes());
+        }
+        65536..=4294967295 => {
+            out.push(0xce);
+            out.extend_from_slice(&(timestamp_ms as u32).to_be_bytes());
+        }
+        _ => {
+            out.push(0xcb);
+            out.extend_from_slice(&(timestamp_ms as f64).to_be_bytes());
+        }
+    }
+    debug_assert_eq!(out.len(), size);
+    Ok(out)
+}
