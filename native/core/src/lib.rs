@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod compression_wire;
 pub mod frame_limits;
 pub mod hmac_wire;
 pub mod manifest;
