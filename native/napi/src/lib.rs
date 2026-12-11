@@ -232,3 +232,9 @@ impl NativeRequest {
         Ok(AsyncTask::new(IdentityWait { request: Some(request) }))
     }
 }
+
+/// Internal addon protocol, independent of the npm package version.
+#[napi]
+pub fn backend_protocol_version() -> u32 {
+    1
+}
