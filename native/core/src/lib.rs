@@ -8,6 +8,7 @@ pub mod pipeline;
 pub mod pxae_wire;
 pub mod pxkm_wire;
 pub mod pxkq_wire;
+pub mod signature_policy;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum LimitExceeded {
