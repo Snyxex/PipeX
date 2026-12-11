@@ -39,6 +39,10 @@ impl Request {
         self.id
     }
 
+    pub fn cancellation_token(&self) -> Token {
+        self.token.clone()
+    }
+
     pub fn cancel(&self) {
         self.token.cancel();
         self.ticket.cancel();
