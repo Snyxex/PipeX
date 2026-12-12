@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod brotli_provider;
 pub mod compression_wire;
 pub mod engine_runtime;
 pub mod file_runtime;
