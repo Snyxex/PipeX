@@ -90,7 +90,11 @@ fn concurrent_admission_never_exceeds_capacity() {
     admitted.wait();
     let active = manager.active();
     release.wait();
-    let accepted = threads.into_iter().map(|t| t.join().unwrap()).filter(|v| *v).count();
+    let accepted = threads
+        .into_iter()
+        .map(|t| t.join().unwrap())
+        .filter(|v| *v)
+        .count();
     assert_eq!(active, 2);
     assert_eq!(accepted, 2);
     assert_eq!(manager.active(), 0);
@@ -100,6 +104,9 @@ fn concurrent_admission_never_exceeds_capacity() {
 fn rejects_invalid_configuration() {
     assert!(matches!(Manager::new(0), Err(Error::Configuration)));
     let manager = Manager::new(1).unwrap();
-    assert!(matches!(manager.start(0x8000_0000), Err(Error::Configuration)));
+    assert!(matches!(
+        manager.start(0x8000_0000),
+        Err(Error::Configuration)
+    ));
     assert_eq!(manager.active(), 0);
 }

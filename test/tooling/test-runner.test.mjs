@@ -76,11 +76,17 @@ test('every automated test belongs to an explicit suite', async () => {
   assert.doesNotMatch(jenkinsfile, /^<{7}|^={7}|^>{7}/m);
   assert.match(jenkinsfile, /merge --no-commit --no-ff origin\/main/);
   assert.match(jenkinsfile, /getContext\(hudson\.FilePath\)/);
-  assert.match(jenkinsfile, /mise exec node@26/);
-  assert.match(jenkinsfile, /mise exec node@22/);
-  assert.match(jenkinsfile, /mise exec node@24/);
-  assert.doesNotMatch(jenkinsfile, /mise exec node@20(?:\.|\b)/);
-  assert.match(jenkinsfile, /npm run quality:ci/);
+  assert.match(jenkinsfile, /mise install node@24 node@26\b/);
+  assert.doesNotMatch(jenkinsfile, /node@(?:20|22)\b|Quality \/ Node 22\b/);
+  const stages = jenkinsfile.split(/(?=^\s*stage\(')/m);
+  for (const major of [24, 26]) {
+    const quality = stages.find(stage => stage.trimStart().startsWith(`stage('Quality / Node ${major}')`));
+    assert.ok(quality, `Missing Node ${major} quality stage`);
+    const shell = quality.split(`mise exec node@${major} -- bash -c '`)[1]?.split("'")[0];
+    assert.ok(shell, `Missing Node ${major} quality shell`);
+    assert.match(shell, /^\s*npm ci --ignore-scripts --no-audit --no-fund\s*$/m);
+    assert.match(shell, /^\s*PIPEX_REQUIRE_POST_QUANTUM=1 npm run quality:ci\s*$/m);
+  }
   assert.match(jenkinsfile, /npm audit --audit-level=high/);
   assert.match(jenkinsfile, /PIPEX_GITHUB_INSTALL_SPEC/);
   assert.match(jenkinsfile, /archiveArtifacts artifacts: '.artifacts\/\*\.tgz,dist\/\*\*'/);

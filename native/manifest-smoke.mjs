@@ -19,7 +19,7 @@ for (const ts of [0, 127, 128, 255, 256, 65535, 65536, 2 ** 31, 2 ** 32 - 1, 2 *
     assert.deepEqual(decodeManifest(tsBytes, budget), { plugins, ts });
 
     const nativeBytes = encodeManifest(plugins, ts, budget);
-    const decoded = UNPACKR.unpack(nativeBytes);
+    const decoded = UNPACKR.unpack(Buffer.from(nativeBytes));
     assert.ok(isManifest(decoded));
     assert.deepEqual(decoded, expected);
     assert.deepEqual(engine.binary.unpackWithManifest(Buffer.concat([nativeBytes, payload])),

@@ -36,13 +36,20 @@ impl Manager {
         Ok(Self {
             inner: Arc::new(ManagerInner {
                 max_active,
-                state: Mutex::new(State { active: 0, next_id: 1 }),
+                state: Mutex::new(State {
+                    active: 0,
+                    next_id: 1,
+                }),
             }),
         })
     }
 
     pub fn active(&self) -> usize {
-        self.inner.state.lock().unwrap_or_else(|e| e.into_inner()).active
+        self.inner
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .active
     }
 
     pub fn start(&self, timeout_ms: u64) -> Result<Operation, Error> {
@@ -52,8 +59,11 @@ impl Manager {
         let deadline = if timeout_ms == 0 {
             None
         } else {
-            Some(Instant::now().checked_add(Duration::from_millis(timeout_ms))
-                .ok_or(Error::Configuration)?)
+            Some(
+                Instant::now()
+                    .checked_add(Duration::from_millis(timeout_ms))
+                    .ok_or(Error::Configuration)?,
+            )
         };
         let mut state = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
         if state.active >= self.inner.max_active {
@@ -91,7 +101,10 @@ impl Token {
         if self.cancelled.load(Ordering::Acquire) {
             return Err(Error::Aborted);
         }
-        if self.deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+        if self
+            .deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
             return Err(Error::Timeout);
         }
         Ok(())
@@ -133,7 +146,9 @@ impl Operation {
     pub fn track(&self) -> Result<Work, Error> {
         let lease = self.lease.as_ref().ok_or(Error::Finished)?;
         lease.token.check()?;
-        Ok(Work { lease: lease.clone() })
+        Ok(Work {
+            lease: lease.clone(),
+        })
     }
 
     /// End the caller-visible operation without releasing outstanding work.

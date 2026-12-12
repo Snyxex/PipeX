@@ -31,7 +31,13 @@ fn numeric_timestamp_boundaries() {
         let bytes = with_timestamp(&[&[0xcb][..], &value.to_be_bytes()].concat());
         assert_eq!(decode(&bytes, 128).unwrap().timestamp_ms, value as u64);
     }
-    for value in [-1.0_f64, 0.5, f64::NAN, f64::INFINITY, 9_007_199_254_740_992.0] {
+    for value in [
+        -1.0_f64,
+        0.5,
+        f64::NAN,
+        f64::INFINITY,
+        9_007_199_254_740_992.0,
+    ] {
         let bytes = with_timestamp(&[&[0xcb][..], &value.to_be_bytes()].concat());
         assert_eq!(decode(&bytes, 128), Err(Error::Shape));
     }
@@ -75,8 +81,14 @@ fn plugin_length_uses_utf16_code_units() {
     let accepted = "😀".repeat(128);
     let rejected = "😀".repeat(129);
     let bytes = header_with_plugin(&accepted);
-    assert_eq!(decode(&bytes, 4096).unwrap().plugins, vec![accepted.as_str()]);
-    assert_eq!(decode(&header_with_plugin(&rejected), 4096), Err(Error::Shape));
+    assert_eq!(
+        decode(&bytes, 4096).unwrap().plugins,
+        vec![accepted.as_str()]
+    );
+    assert_eq!(
+        decode(&header_with_plugin(&rejected), 4096),
+        Err(Error::Shape)
+    );
 }
 
 #[test]
@@ -119,7 +131,10 @@ fn encoder_round_trips_array_and_string_size_boundaries() {
     }
     let unicode = "😀".repeat(128);
     let bytes = encode(&[&unicode], 0, 4096).unwrap();
-    assert_eq!(decode(&bytes, 4096).unwrap().plugins, vec![unicode.as_str()]);
+    assert_eq!(
+        decode(&bytes, 4096).unwrap().plugins,
+        vec![unicode.as_str()]
+    );
 }
 
 #[test]

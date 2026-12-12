@@ -37,11 +37,21 @@ fn wait_active(engine: &Engine) {
 
 #[test]
 fn engine_enforces_external_input_and_worker_output() {
-    let mut engine = Engine::new(Config { max_output: 1, ..config() }).unwrap();
-    assert!(matches!(engine.submit(vec![0; 9], echo), Err(Error::InputLimit)));
+    let mut engine = Engine::new(Config {
+        max_output: 1,
+        ..config()
+    })
+    .unwrap();
+    assert!(matches!(
+        engine.submit(vec![0; 9], echo),
+        Err(Error::InputLimit)
+    ));
     assert_eq!(engine.active_operations(), 0);
     let request = engine.submit(vec![1, 2], echo).unwrap();
-    assert_eq!(request.wait(), Err(Error::Worker(worker_pool::Error::OutputBudget)));
+    assert_eq!(
+        request.wait(),
+        Err(Error::Worker(worker_pool::Error::OutputBudget))
+    );
     assert_eq!(engine.active_operations(), 0);
     let request = engine.submit(vec![3], echo).unwrap();
     assert_eq!(request.wait(), Ok(vec![3]));
@@ -50,7 +60,11 @@ fn engine_enforces_external_input_and_worker_output() {
 
 #[test]
 fn dropping_request_does_not_release_queued_or_running_lease() {
-    let mut engine = Engine::new(Config { max_operations: 1, ..config() }).unwrap();
+    let mut engine = Engine::new(Config {
+        max_operations: 1,
+        ..config()
+    })
+    .unwrap();
     let request = engine.submit(vec![], cooperative).unwrap();
     wait_active(&engine);
     drop(request);
@@ -74,15 +88,25 @@ fn cancel_and_wait_release_capacity_only_on_settlement() {
     queued.cancel();
     assert_eq!(engine.active_operations(), 2);
     active.cancel();
-    assert_eq!(active.wait(), Err(Error::Worker(worker_pool::Error::Aborted)));
-    assert_eq!(queued.wait(), Err(Error::Worker(worker_pool::Error::Aborted)));
+    assert_eq!(
+        active.wait(),
+        Err(Error::Worker(worker_pool::Error::Aborted))
+    );
+    assert_eq!(
+        queued.wait(),
+        Err(Error::Worker(worker_pool::Error::Aborted))
+    );
     assert_eq!(engine.active_operations(), 0);
     engine.shutdown(false, GRACE).unwrap();
 }
 
 #[test]
 fn rejected_worker_admission_releases_operation_lease() {
-    let mut engine = Engine::new(Config { worker_input_budget: 0, ..config() }).unwrap();
+    let mut engine = Engine::new(Config {
+        worker_input_budget: 0,
+        ..config()
+    })
+    .unwrap();
     assert!(matches!(
         engine.submit(vec![1], echo),
         Err(Error::Worker(worker_pool::Error::InputBudget))
@@ -98,8 +122,14 @@ fn force_shutdown_releases_both_pending_and_active_work() {
     wait_active(&engine);
     let pending = engine.submit(vec![1], echo).unwrap();
     engine.shutdown(true, GRACE).unwrap();
-    assert_eq!(active.wait(), Err(Error::Worker(worker_pool::Error::Aborted)));
-    assert_eq!(pending.wait(), Err(Error::Worker(worker_pool::Error::Aborted)));
+    assert_eq!(
+        active.wait(),
+        Err(Error::Worker(worker_pool::Error::Aborted))
+    );
+    assert_eq!(
+        pending.wait(),
+        Err(Error::Worker(worker_pool::Error::Aborted))
+    );
     assert_eq!(engine.active_operations(), 0);
     assert_eq!(engine.worker_counts(), (0, 0, 0));
 }

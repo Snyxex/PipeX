@@ -67,8 +67,14 @@ fn legacy_requires_explicit_unbound_policy() {
     bytes.extend_from_slice(&[0x11; 12]);
     bytes.extend_from_slice(&[0x22; 16]);
     bytes.extend_from_slice(b"data");
-    assert_eq!(parse(&bytes, limits(), false, false), Err(Error::LegacyDisabled));
-    assert_eq!(parse(&bytes, limits(), true, true), Err(Error::LegacyDisabled));
+    assert_eq!(
+        parse(&bytes, limits(), false, false),
+        Err(Error::LegacyDisabled)
+    );
+    assert_eq!(
+        parse(&bytes, limits(), true, true),
+        Err(Error::LegacyDisabled)
+    );
     let envelope = parse(&bytes, limits(), true, false).unwrap();
     assert_eq!(envelope.encrypted_key, b"key");
     assert_eq!(envelope.iv, &[0x11; 12]);
@@ -88,18 +94,52 @@ fn exact_budgets_and_format_bounds() {
     };
     assert!(parse(&bytes, bounded, false, false).is_ok());
     assert_eq!(
-        parse(&bytes, Limits { max_output: 3, ..bounded }, false, false),
+        parse(
+            &bytes,
+            Limits {
+                max_output: 3,
+                ..bounded
+            },
+            false,
+            false
+        ),
         Err(Error::OutputLimit)
     );
     assert_eq!(
-        parse(&bytes, Limits { max_input: 50, ..bounded }, false, false),
+        parse(
+            &bytes,
+            Limits {
+                max_input: 50,
+                ..bounded
+            },
+            false,
+            false
+        ),
         Err(Error::InputLimit)
     );
     assert_eq!(
-        parse(&bytes, Limits { max_encrypted_key: 2, ..bounded }, false, false),
+        parse(
+            &bytes,
+            Limits {
+                max_encrypted_key: 2,
+                ..bounded
+            },
+            false,
+            false
+        ),
         Err(Error::KeyLimit)
     );
-    assert_eq!(encoded_size(4, 3, Limits { max_output: 50, ..limits() }), Err(Error::OutputLimit));
+    assert_eq!(
+        encoded_size(
+            4,
+            3,
+            Limits {
+                max_output: 50,
+                ..limits()
+            }
+        ),
+        Err(Error::OutputLimit)
+    );
     assert_eq!(encoded_size(0, 0, limits()), Err(Error::KeyLimit));
     assert_eq!(encoded_size(u64::MAX, 1, limits()), Err(Error::InputLimit));
 }

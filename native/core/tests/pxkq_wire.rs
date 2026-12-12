@@ -58,7 +58,10 @@ fn suite_ids_and_lengths_match_reference() {
         assert_eq!(parsed.header.len(), len + 6);
         assert_eq!(parsed.header.as_ptr(), bytes.as_ptr());
         assert_eq!(parsed.framed_payload.len(), 57);
-        assert_eq!(encoded_size(0, suite, Some(16), limits()), Ok(bytes.len() as u64));
+        assert_eq!(
+            encoded_size(0, suite, Some(16), limits()),
+            Ok(bytes.len() as u64)
+        );
     }
 }
 
@@ -69,7 +72,10 @@ fn published_packets_preserve_envelope_and_inner_frames() {
         let inner = pxae_wire::scan(parsed.framed_payload, limits()).unwrap();
         assert_eq!(inner.data_frames, 3);
         assert_eq!(inner.output_bytes, 36);
-        assert_eq!(encoded_size(36, suite, Some(16), limits()), Ok(bytes.len() as u64));
+        assert_eq!(
+            encoded_size(36, suite, Some(16), limits()),
+            Ok(bytes.len() as u64)
+        );
     }
 }
 
@@ -79,17 +85,27 @@ fn rejects_truncated_and_mismatched_envelopes() {
         for end in 0..bytes.len() {
             assert!(parse(&bytes[..end], suite, limits()).is_err());
         }
-        let wrong = if suite == Suite::MlKem768 { Suite::XWing } else { Suite::MlKem768 };
+        let wrong = if suite == Suite::MlKem768 {
+            Suite::XWing
+        } else {
+            Suite::MlKem768
+        };
         assert_eq!(parse(&bytes, wrong, limits()), Err(Error::SuiteMismatch));
         let mut modified = bytes.clone();
         modified[4] = 2;
         assert_eq!(parse(&modified, suite, limits()), Err(Error::Version));
         modified[4] = 1;
         modified[suite.header_bytes() + 5] = 2;
-        assert_eq!(parse(&modified, suite, limits()), Err(Error::InnerAlgorithm));
+        assert_eq!(
+            parse(&modified, suite, limits()),
+            Err(Error::InnerAlgorithm)
+        );
         let mut trailing = bytes;
         trailing.push(0);
-        assert_eq!(parse(&trailing, suite, limits()), Err(Error::Inner(pxae_wire::Error::Trailing)));
+        assert_eq!(
+            parse(&trailing, suite, limits()),
+            Err(Error::Inner(pxae_wire::Error::Trailing))
+        );
     }
 }
 
@@ -98,18 +114,46 @@ fn outer_and_inner_budgets_are_enforced() {
     let suite = Suite::MlKem512;
     let bytes = synthetic(suite);
     let len = bytes.len() as u64;
-    let bounded = Limits { max_input: len, max_output: len, ..limits() };
+    let bounded = Limits {
+        max_input: len,
+        max_output: len,
+        ..limits()
+    };
     assert_eq!(encoded_size(0, suite, None, bounded), Ok(len));
     assert_eq!(
-        encoded_size(0, suite, None, Limits { max_output: len - 1, ..bounded }),
+        encoded_size(
+            0,
+            suite,
+            None,
+            Limits {
+                max_output: len - 1,
+                ..bounded
+            }
+        ),
         Err(Error::Inner(pxae_wire::Error::OutputLimit))
     );
     assert_eq!(
-        encoded_size(0, suite, None, Limits { max_output: 6, ..bounded }),
+        encoded_size(
+            0,
+            suite,
+            None,
+            Limits {
+                max_output: 6,
+                ..bounded
+            }
+        ),
         Err(Error::OutputLimit)
     );
     assert_eq!(
-        parse(&bytes, suite, Limits { max_input: len - 1, max_output: 0, ..bounded }),
+        parse(
+            &bytes,
+            suite,
+            Limits {
+                max_input: len - 1,
+                max_output: 0,
+                ..bounded
+            }
+        ),
         Err(Error::InputLimit)
     );
 }

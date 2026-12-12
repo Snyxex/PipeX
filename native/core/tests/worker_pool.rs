@@ -46,7 +46,10 @@ fn bounded_admission_counts_active_input_capacity() {
     input.push(1);
     let active = pool.submit(input, 0, None, cooperative).unwrap();
     wait_until_active(&pool);
-    assert!(matches!(pool.submit(vec![2], 1, None, echo), Err(Error::InputBudget)));
+    assert!(matches!(
+        pool.submit(vec![2], 1, None, echo),
+        Err(Error::InputBudget)
+    ));
     let queued = pool.submit(vec![], 0, None, echo).unwrap();
     assert!(matches!(
         pool.submit(vec![], 0, None, echo),
@@ -67,7 +70,9 @@ fn expired_and_cancelled_queued_jobs_do_not_execute() {
     let mut pool = Pool::new(1, 2, 16).unwrap();
     let active = pool.submit(vec![], 0, None, cooperative).unwrap();
     wait_until_active(&pool);
-    let expired = pool.submit(vec![], 0, Some(Instant::now()), forbidden).unwrap();
+    let expired = pool
+        .submit(vec![], 0, Some(Instant::now()), forbidden)
+        .unwrap();
     let cancelled = pool.submit(vec![], 0, None, forbidden).unwrap();
     cancelled.cancel();
     active.cancel();

@@ -61,10 +61,10 @@ pub fn policy(
     let scheme = match key_type {
         "rsa" => Scheme::RsaPss,
         "ml-dsa-44" | "ml-dsa-65" | "ml-dsa-87" => Scheme::MlDsa,
-        "slh-dsa-sha2-128f" | "slh-dsa-sha2-128s" | "slh-dsa-sha2-192f"
-        | "slh-dsa-sha2-192s" | "slh-dsa-sha2-256f" | "slh-dsa-sha2-256s"
-        | "slh-dsa-shake-128f" | "slh-dsa-shake-128s" | "slh-dsa-shake-192f"
-        | "slh-dsa-shake-192s" | "slh-dsa-shake-256f" | "slh-dsa-shake-256s" => Scheme::SlhDsa,
+        "slh-dsa-sha2-128f" | "slh-dsa-sha2-128s" | "slh-dsa-sha2-192f" | "slh-dsa-sha2-192s"
+        | "slh-dsa-sha2-256f" | "slh-dsa-sha2-256s" | "slh-dsa-shake-128f"
+        | "slh-dsa-shake-128s" | "slh-dsa-shake-192f" | "slh-dsa-shake-192s"
+        | "slh-dsa-shake-256f" | "slh-dsa-shake-256s" => Scheme::SlhDsa,
         _ => return Err(Error::UnsupportedKey),
     };
     if scheme == Scheme::RsaPss {

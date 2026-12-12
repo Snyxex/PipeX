@@ -82,7 +82,10 @@ fn cancelling_last_pending_job_closes_draining_scheduler() {
 #[test]
 fn configuration_matches_reference_limits() {
     for (threads, queue) in [(0, 1), (129, 1), (1, 0), (1, 100_001)] {
-        assert!(matches!(Scheduler::<u8>::new(threads, queue), Err(Error::Configuration)));
+        assert!(matches!(
+            Scheduler::<u8>::new(threads, queue),
+            Err(Error::Configuration)
+        ));
     }
     assert!(Scheduler::<u8>::new(128, 100_000).is_ok());
 }

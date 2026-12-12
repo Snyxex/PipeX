@@ -231,7 +231,9 @@ pub fn scan(input: &[u8], limits: Limits) -> Result<Plan, Error> {
     while !rest.is_empty() {
         let frame_header = rest.get(..FRAME_HEADER_BYTES).ok_or(Error::Incomplete)?;
         let observed = u64::from_be_bytes(
-            frame_header[1..9].try_into().map_err(|_| Error::Incomplete)?,
+            frame_header[1..9]
+                .try_into()
+                .map_err(|_| Error::Incomplete)?,
         );
         if observed != sequence {
             return Err(Error::Sequence);
@@ -242,7 +244,9 @@ pub fn scan(input: &[u8], limits: Limits) -> Result<Plan, Error> {
             _ => return Err(Error::FrameType),
         };
         let len = u32::from_be_bytes(
-            frame_header[9..13].try_into().map_err(|_| Error::Incomplete)?,
+            frame_header[9..13]
+                .try_into()
+                .map_err(|_| Error::Incomplete)?,
         );
         if is_final && len != 0 {
             return Err(Error::FrameType);
@@ -260,8 +264,8 @@ pub fn scan(input: &[u8], limits: Limits) -> Result<Plan, Error> {
                 .filter(|n| *n <= limits.max_output)
                 .ok_or(Error::OutputLimit)?;
         }
-        let frame_len = usize::try_from(u64::from(len) + FRAME_OVERHEAD)
-            .map_err(|_| Error::Incomplete)?;
+        let frame_len =
+            usize::try_from(u64::from(len) + FRAME_OVERHEAD).map_err(|_| Error::Incomplete)?;
         rest = rest.get(frame_len..).ok_or(Error::Incomplete)?;
         if is_final {
             if !rest.is_empty() {

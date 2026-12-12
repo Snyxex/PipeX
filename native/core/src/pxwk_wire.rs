@@ -97,7 +97,11 @@ impl Decoder {
         while !input.is_empty() {
             match self.state {
                 State::Magic | State::Length => {
-                    let target = if matches!(self.state, State::Magic) { 5 } else { 4 };
+                    let target = if matches!(self.state, State::Magic) {
+                        5
+                    } else {
+                        4
+                    };
                     let count = (target - self.used).min(input.len());
                     self.header[self.used..self.used + count].copy_from_slice(&input[..count]);
                     self.used += count;
@@ -113,7 +117,8 @@ impl Decoder {
                         self.state = State::Length;
                         continue;
                     }
-                    let len = u32::from_be_bytes(self.header[..4].try_into().map_err(|_| Error::Header)?);
+                    let len =
+                        u32::from_be_bytes(self.header[..4].try_into().map_err(|_| Error::Header)?);
                     if len == u32::MAX {
                         self.state = State::End;
                         continue;
@@ -133,7 +138,9 @@ impl Decoder {
                 }
                 State::Payload(len) => {
                     let count = (len - self.payload.len()).min(input.len());
-                    self.payload.try_reserve_exact(count).map_err(|_| Error::Allocation)?;
+                    self.payload
+                        .try_reserve_exact(count)
+                        .map_err(|_| Error::Allocation)?;
                     self.payload.extend_from_slice(&input[..count]);
                     input = &input[count..];
                     if self.payload.len() == len {
@@ -173,18 +180,24 @@ pub fn encode(frames: &[&[u8]], limits: Limits, max_output: u64) -> Result<Vec<u
     let mut input_bytes = 0u64;
     for frame in frames {
         frame_header(frame.len(), limits.max_frame_bytes)?;
-        input_bytes = input_bytes.checked_add(frame.len() as u64).ok_or(Error::InputLimit)?;
+        input_bytes = input_bytes
+            .checked_add(frame.len() as u64)
+            .ok_or(Error::InputLimit)?;
         if input_bytes > limits.max_input {
             return Err(Error::InputLimit);
         }
-        total = total.checked_add(4 + frame.len() as u64).ok_or(Error::OutputLimit)?;
+        total = total
+            .checked_add(4 + frame.len() as u64)
+            .ok_or(Error::OutputLimit)?;
     }
     if total > max_output {
         return Err(Error::OutputLimit);
     }
     let size = usize::try_from(total).map_err(|_| Error::OutputLimit)?;
     let mut output = Vec::new();
-    output.try_reserve_exact(size).map_err(|_| Error::Allocation)?;
+    output
+        .try_reserve_exact(size)
+        .map_err(|_| Error::Allocation)?;
     output.extend_from_slice(&MAGIC);
     for frame in frames {
         output.extend_from_slice(&frame_header(frame.len(), limits.max_frame_bytes)?);

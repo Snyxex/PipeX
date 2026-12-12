@@ -92,14 +92,20 @@ fn timer_limit(value: f64) -> Result<u64> {
 }
 
 fn engine_error(error: engine_runtime::Error) -> Error {
-    Error::new(Status::GenericFailure, format!("[PipeX] Native engine: {error:?}"))
+    Error::new(
+        Status::GenericFailure,
+        format!("[PipeX] Native engine: {error:?}"),
+    )
 }
 
 fn closed_error() -> Error {
     Error::new(Status::GenericFailure, "[PipeX] Native engine closed")
 }
 
-fn identity_task(input: Vec<u8>, context: &worker_pool::Context) -> std::result::Result<Vec<u8>, worker_pool::Error> {
+fn identity_task(
+    input: Vec<u8>,
+    context: &worker_pool::Context,
+) -> std::result::Result<Vec<u8>, worker_pool::Error> {
     context.check()?;
     Ok(input)
 }
@@ -135,7 +141,9 @@ impl NativeEngine {
     #[napi]
     pub fn run_identity(&self, input: Buffer) -> Result<AsyncTask<IdentityWait>> {
         let request = self.submit_identity(input)?;
-        Ok(AsyncTask::new(IdentityWait { request: Some(request) }))
+        Ok(AsyncTask::new(IdentityWait {
+            request: Some(request),
+        }))
     }
 
     #[napi]
@@ -153,7 +161,8 @@ impl NativeEngine {
             return Err(engine_error(engine_runtime::Error::InputLimit));
         }
         let mut snapshot = Vec::new();
-        snapshot.try_reserve_exact(input.len())
+        snapshot
+            .try_reserve_exact(input.len())
             .map_err(|_| Error::new(Status::GenericFailure, "[PipeX] Native allocation failed"))?;
         snapshot.extend_from_slice(input.as_ref());
         engine.submit(snapshot, identity_task).map_err(engine_error)
@@ -161,7 +170,11 @@ impl NativeEngine {
 
     #[napi]
     pub fn active_operations(&self) -> Result<f64> {
-        Ok(self.engine.as_ref().ok_or_else(closed_error)?.active_operations() as f64)
+        Ok(self
+            .engine
+            .as_ref()
+            .ok_or_else(closed_error)?
+            .active_operations() as f64)
     }
 
     /// Transfer ownership to an async shutdown task; reject future calls.
@@ -169,7 +182,11 @@ impl NativeEngine {
     pub fn close(&mut self, force: bool, grace_ms: f64) -> Result<AsyncTask<CloseWait>> {
         let grace = Duration::from_millis(timer_limit(grace_ms)?);
         let engine = self.engine.take().ok_or_else(closed_error)?;
-        Ok(AsyncTask::new(CloseWait { engine: Some(engine), force, grace }))
+        Ok(AsyncTask::new(CloseWait {
+            engine: Some(engine),
+            force,
+            grace,
+        }))
     }
 }
 
@@ -182,7 +199,11 @@ impl Task for IdentityWait {
     type JsValue = Buffer;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        self.request.take().ok_or_else(closed_error)?.wait().map_err(engine_error)
+        self.request
+            .take()
+            .ok_or_else(closed_error)?
+            .wait()
+            .map_err(engine_error)
     }
 
     fn resolve(&mut self, _: Env, output: Self::Output) -> Result<Self::JsValue> {
@@ -201,8 +222,11 @@ impl Task for CloseWait {
     type JsValue = bool;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        self.engine.take().ok_or_else(closed_error)?
-            .shutdown(self.force, self.grace).map_err(engine_error)
+        self.engine
+            .take()
+            .ok_or_else(closed_error)?
+            .shutdown(self.force, self.grace)
+            .map_err(engine_error)
     }
 
     fn resolve(&mut self, _: Env, _: Self::Output) -> Result<Self::JsValue> {
@@ -227,9 +251,14 @@ impl NativeRequest {
     #[napi]
     pub fn wait(&mut self) -> Result<AsyncTask<IdentityWait>> {
         let request = self.request.take().ok_or_else(|| {
-            Error::new(Status::InvalidArg, "[PipeX] Native request already consumed")
+            Error::new(
+                Status::InvalidArg,
+                "[PipeX] Native request already consumed",
+            )
         })?;
-        Ok(AsyncTask::new(IdentityWait { request: Some(request) }))
+        Ok(AsyncTask::new(IdentityWait {
+            request: Some(request),
+        }))
     }
 }
 

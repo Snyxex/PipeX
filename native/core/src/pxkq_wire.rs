@@ -107,5 +107,7 @@ pub fn encoded_size(
         ..limits
     };
     let plan = pxae_wire::plan(plaintext_bytes, frame_size, inner_limits).map_err(Error::Inner)?;
-    outer.checked_add(plan.output_bytes).ok_or(Error::OutputLimit)
+    outer
+        .checked_add(plan.output_bytes)
+        .ok_or(Error::OutputLimit)
 }

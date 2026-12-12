@@ -34,13 +34,25 @@ fn fragmented_identity_and_exact_budgets() {
 fn input_and_chunk_failures_are_terminal() {
     let mut sink = Vec::new();
     let mut driver = Driver::new(Identity, limits());
-    assert_eq!(driver.push(b"abcd", &mut sink, &running), Err(Error::ChunkLimit));
+    assert_eq!(
+        driver.push(b"abcd", &mut sink, &running),
+        Err(Error::ChunkLimit)
+    );
     assert_eq!(driver.finish(&mut sink, &running), Err(Error::ChunkLimit));
     assert!(sink.is_empty());
 
-    let mut driver = Driver::new(Identity, Limits { max_input: 3, ..limits() });
+    let mut driver = Driver::new(
+        Identity,
+        Limits {
+            max_input: 3,
+            ..limits()
+        },
+    );
     driver.push(b"abc", &mut sink, &running).unwrap();
-    assert_eq!(driver.push(b"d", &mut sink, &running), Err(Error::InputLimit));
+    assert_eq!(
+        driver.push(b"d", &mut sink, &running),
+        Err(Error::InputLimit)
+    );
     assert_eq!(driver.state(), State::Failed(Error::InputLimit));
     assert_eq!(sink, b"abc");
 }
@@ -63,7 +75,10 @@ fn output_failure_remains_sticky_even_if_transform_ignores_it() {
 
     let mut sink = Vec::new();
     let mut driver = Driver::new(Expander, limits());
-    assert_eq!(driver.push(b"a", &mut sink, &running), Err(Error::OutputLimit));
+    assert_eq!(
+        driver.push(b"a", &mut sink, &running),
+        Err(Error::OutputLimit)
+    );
     assert_eq!(sink, b"abc");
     assert_eq!(driver.counts(), (1, 3));
     assert_eq!(driver.finish(&mut sink, &running), Err(Error::OutputLimit));
@@ -112,10 +127,16 @@ fn failure_and_explicit_abort_release_transform() {
     let dropped = Rc::new(Cell::new(0));
     let mut sink = Vec::new();
     let mut driver = Driver::new(Tracked(dropped.clone()), limits());
-    assert_eq!(driver.push(b"a", &mut sink, &running), Err(Error::Transform));
+    assert_eq!(
+        driver.push(b"a", &mut sink, &running),
+        Err(Error::Transform)
+    );
     assert_eq!(dropped.get(), 1);
     let mut driver = Driver::new(Tracked(dropped.clone()), limits());
-    assert_eq!(driver.push(b"a", &mut sink, &|| Err(Error::Timeout)), Err(Error::Timeout));
+    assert_eq!(
+        driver.push(b"a", &mut sink, &|| Err(Error::Timeout)),
+        Err(Error::Timeout)
+    );
     assert_eq!(dropped.get(), 2);
     let mut driver = Driver::new(Tracked(dropped.clone()), limits());
     driver.abort();
@@ -130,7 +151,11 @@ fn sink_failure_and_flush_failure_are_terminal() {
     struct Broken(bool);
     impl Write for Broken {
         fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-            if self.0 { Ok(data.len()) } else { Err(io::Error::other("broken")) }
+            if self.0 {
+                Ok(data.len())
+            } else {
+                Err(io::Error::other("broken"))
+            }
         }
 
         fn flush(&mut self) -> io::Result<()> {
@@ -138,7 +163,10 @@ fn sink_failure_and_flush_failure_are_terminal() {
         }
     }
     let mut driver = Driver::new(Identity, limits());
-    assert_eq!(driver.push(b"a", &mut Broken(false), &running), Err(Error::Sink));
+    assert_eq!(
+        driver.push(b"a", &mut Broken(false), &running),
+        Err(Error::Sink)
+    );
     let mut driver = Driver::new(Identity, limits());
     let mut sink = Broken(true);
     driver.push(b"a", &mut sink, &running).unwrap();

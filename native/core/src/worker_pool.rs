@@ -41,7 +41,10 @@ impl Context {
                 _ => Error::Task,
             })?;
         }
-        if self.deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+        if self
+            .deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
             return Err(Error::Timeout);
         }
         Ok(())
@@ -240,7 +243,12 @@ impl Pool {
         }
         drop(queue);
         for job in pending {
-            let Job { input, context, result, .. } = job;
+            let Job {
+                input,
+                context,
+                result,
+                ..
+            } = job;
             drop(input);
             drop(context);
             let _ = result.send(Err(Error::Aborted));

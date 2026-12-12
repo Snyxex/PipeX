@@ -38,7 +38,10 @@ fn published_packets_preserve_wire_structure() {
         let parsed = scan(&bytes, limits()).unwrap();
         assert_eq!(parsed.data_frames, 3);
         assert_eq!(parsed.output_bytes, 36);
-        assert_eq!(plan(36, Some(16), limits()).unwrap().output_bytes, bytes.len() as u64);
+        assert_eq!(
+            plan(36, Some(16), limits()).unwrap().output_bytes,
+            bytes.len() as u64
+        );
     }
 }
 
@@ -50,8 +53,28 @@ fn sizing_handles_empty_exact_and_partial_frames() {
         assert_eq!(p.output_bytes, encoded);
     }
     assert_eq!(plan(0, Some(0), limits()), Err(Error::FrameLimit));
-    assert_eq!(plan(17, Some(16), Limits { max_frames: 1, ..limits() }), Err(Error::FrameCount));
-    assert_eq!(plan(0, None, Limits { max_output: 56, ..limits() }), Err(Error::OutputLimit));
+    assert_eq!(
+        plan(
+            17,
+            Some(16),
+            Limits {
+                max_frames: 1,
+                ..limits()
+            }
+        ),
+        Err(Error::FrameCount)
+    );
+    assert_eq!(
+        plan(
+            0,
+            None,
+            Limits {
+                max_output: 56,
+                ..limits()
+            }
+        ),
+        Err(Error::OutputLimit)
+    );
     let huge = Limits {
         max_input: u64::MAX,
         max_output: u64::MAX,
@@ -65,7 +88,10 @@ fn sizing_handles_empty_exact_and_partial_frames() {
 fn rejects_truncation_trailing_bytes_and_bad_sequence() {
     for (_, bytes) in packets() {
         for end in 0..bytes.len() {
-            assert!(scan(&bytes[..end], limits()).is_err(), "accepted prefix {end}");
+            assert!(
+                scan(&bytes[..end], limits()).is_err(),
+                "accepted prefix {end}"
+            );
         }
         let mut trailing = bytes.clone();
         trailing.push(0);
@@ -85,9 +111,37 @@ fn enforces_frame_and_aggregate_limits() {
         let mut oversized = bytes.clone();
         oversized[37..41].copy_from_slice(&u32::MAX.to_be_bytes());
         assert_eq!(scan(&oversized, limits()), Err(Error::FrameLimit));
-        assert_eq!(scan(&bytes, Limits { max_frames: 2, ..limits() }), Err(Error::FrameCount));
-        assert_eq!(scan(&bytes, Limits { max_output: 35, ..limits() }), Err(Error::OutputLimit));
-        assert_eq!(scan(&bytes, Limits { max_input: 1, max_output: 1, ..limits() }), Err(Error::InputLimit));
+        assert_eq!(
+            scan(
+                &bytes,
+                Limits {
+                    max_frames: 2,
+                    ..limits()
+                }
+            ),
+            Err(Error::FrameCount)
+        );
+        assert_eq!(
+            scan(
+                &bytes,
+                Limits {
+                    max_output: 35,
+                    ..limits()
+                }
+            ),
+            Err(Error::OutputLimit)
+        );
+        assert_eq!(
+            scan(
+                &bytes,
+                Limits {
+                    max_input: 1,
+                    max_output: 1,
+                    ..limits()
+                }
+            ),
+            Err(Error::InputLimit)
+        );
     }
 }
 
@@ -130,9 +184,18 @@ fn nonce_and_context_match_wire_contract() {
         nonce(0x0102_0304_0506_0708),
         [0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]
     );
-    assert_eq!(nonce(u64::MAX), [0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255]);
-    assert_eq!(hkdf_info(Algorithm::Aes256Gcm), b"PipeX AEAD framed v1:aes-256-gcm");
-    assert_eq!(hkdf_info(Algorithm::ChaCha20Poly1305), b"PipeX AEAD framed v1:chacha20-poly1305");
+    assert_eq!(
+        nonce(u64::MAX),
+        [0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255]
+    );
+    assert_eq!(
+        hkdf_info(Algorithm::Aes256Gcm),
+        b"PipeX AEAD framed v1:aes-256-gcm"
+    );
+    assert_eq!(
+        hkdf_info(Algorithm::ChaCha20Poly1305),
+        b"PipeX AEAD framed v1:chacha20-poly1305"
+    );
     assert_eq!(ASSOCIATED_DATA_DOMAIN, b"PipeX associated data v1\0");
 }
 
@@ -146,10 +209,19 @@ fn aad_preserves_exact_order_and_optional_binding() {
         assert_eq!(unbound.as_ref(), &bytes[..41]);
         let binding = [0x42; 64];
         let bound = frame_aad(header.bytes, Some(&binding), frame.header).unwrap();
-        assert_eq!(bound.as_ref(), &[header.bytes, &binding, frame.header].concat());
+        assert_eq!(
+            bound.as_ref(),
+            &[header.bytes, &binding, frame.header].concat()
+        );
         assert_eq!(bound.as_ref().len(), 105);
-        assert!(matches!(frame_aad(header.bytes, Some(&[]), frame.header), Err(Error::Binding)));
-        assert!(matches!(frame_aad(&[], None, frame.header), Err(Error::Header)));
+        assert!(matches!(
+            frame_aad(header.bytes, Some(&[]), frame.header),
+            Err(Error::Binding)
+        ));
+        assert!(matches!(
+            frame_aad(&[], None, frame.header),
+            Err(Error::Header)
+        ));
     }
 }
 

@@ -73,7 +73,10 @@ fn successful_transaction_publishes_only_complete_output() {
     let record = Rc::new(Record::default());
     let session = Session::new(b"abcdef", record.clone());
     assert_eq!(run(session, Identity, limits(), &running), Ok((6, 6)));
-    assert_eq!(record.published.borrow().as_deref(), Some(b"abcdef".as_slice()));
+    assert_eq!(
+        record.published.borrow().as_deref(),
+        Some(b"abcdef".as_slice())
+    );
     assert_eq!(record.discarded.get(), 0);
 }
 
@@ -82,13 +85,25 @@ fn failed_limits_discard_staging_and_keep_existing_destination() {
     let record = Rc::new(Record::default());
     *record.published.borrow_mut() = Some(b"previous".to_vec());
     for budget in [
-        Limits { max_input: 3, ..limits() },
-        Limits { max_output: 3, ..limits() },
+        Limits {
+            max_input: 3,
+            ..limits()
+        },
+        Limits {
+            max_output: 3,
+            ..limits()
+        },
     ] {
         let session = Session::new(b"abcdef", record.clone());
-        assert!(matches!(run(session, Identity, budget, &running), Err(Error::Stream(_))));
+        assert!(matches!(
+            run(session, Identity, budget, &running),
+            Err(Error::Stream(_))
+        ));
     }
-    assert_eq!(record.published.borrow().as_deref(), Some(b"previous".as_slice()));
+    assert_eq!(
+        record.published.borrow().as_deref(),
+        Some(b"previous".as_slice())
+    );
     assert_eq!(record.discarded.get(), 2);
 }
 
@@ -155,10 +170,21 @@ fn commit_failure_and_invalid_chunk_discard_staging() {
     let record = Rc::new(Record::default());
     let mut session = Session::new(b"abc", record.clone());
     session.fail_commit = true;
-    assert_eq!(run(session, Identity, limits(), &running), Err(Error::Commit));
+    assert_eq!(
+        run(session, Identity, limits(), &running),
+        Err(Error::Commit)
+    );
     let session = Session::new(b"abc", record.clone());
     assert_eq!(
-        run(session, Identity, Limits { max_chunk: 0, ..limits() }, &running),
+        run(
+            session,
+            Identity,
+            Limits {
+                max_chunk: 0,
+                ..limits()
+            },
+            &running
+        ),
         Err(Error::InvalidChunkSize)
     );
     assert!(record.published.borrow().is_none());

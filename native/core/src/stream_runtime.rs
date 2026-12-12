@@ -151,11 +151,7 @@ impl<T: Transform> Driver<T> {
         self.execute(Some(input), sink, control)
     }
 
-    pub fn finish(
-        &mut self,
-        sink: &mut impl Write,
-        control: &impl Control,
-    ) -> Result<(), Error> {
+    pub fn finish(&mut self, sink: &mut impl Write, control: &impl Control) -> Result<(), Error> {
         self.ready(control)?;
         self.execute(None, sink, control)?;
         self.transform = None;
@@ -185,11 +181,14 @@ impl<T: Transform> Driver<T> {
         let transform = self.transform.as_mut().expect("open driver has transform");
         let result = match input {
             Some(bytes) => transform.push(bytes, &mut output),
-            None => transform.finish(&mut output).and_then(|()| {
-                output.flush().map_err(|_| Error::Sink)
-            }),
+            None => transform
+                .finish(&mut output)
+                .and_then(|()| output.flush().map_err(|_| Error::Sink)),
         };
-        let failure = output.failure.or_else(|| result.err()).or_else(|| control.check().err());
+        let failure = output
+            .failure
+            .or_else(|| result.err())
+            .or_else(|| control.check().err());
         match failure {
             Some(error) => Err(self.fail(error)),
             None => Ok(()),

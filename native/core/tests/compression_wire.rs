@@ -34,22 +34,11 @@ impl Provider for Echo {
 
 struct Never;
 impl Provider for Never {
-    fn compress(
-        &self,
-        _: Codec,
-        _: i32,
-        _: &[u8],
-        _: &mut BoundedOutput,
-    ) -> Result<(), Error> {
+    fn compress(&self, _: Codec, _: i32, _: &[u8], _: &mut BoundedOutput) -> Result<(), Error> {
         panic!("unexpected codec invocation")
     }
 
-    fn decompress(
-        &self,
-        _: Codec,
-        _: &[u8],
-        _: &mut BoundedOutput,
-    ) -> Result<(), Error> {
+    fn decompress(&self, _: Codec, _: &[u8], _: &mut BoundedOutput) -> Result<(), Error> {
         panic!("unexpected codec invocation")
     }
 }
@@ -134,12 +123,7 @@ fn provider_output_cannot_exceed_budget_even_if_error_is_ignored() {
             Ok(())
         }
 
-        fn decompress(
-            &self,
-            _: Codec,
-            _: &[u8],
-            out: &mut BoundedOutput,
-        ) -> Result<(), Error> {
+        fn decompress(&self, _: Codec, _: &[u8], out: &mut BoundedOutput) -> Result<(), Error> {
             out.write_all(b"abc").unwrap();
             assert!(out.write_all(b"d").is_err());
             Ok(())

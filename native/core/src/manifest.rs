@@ -35,7 +35,10 @@ impl<'a> Reader<'a> {
     }
 
     fn unsigned(&mut self, n: usize) -> Result<u64, Error> {
-        Ok(self.take(n)?.iter().fold(0, |v, b| (v << 8) | u64::from(*b)))
+        Ok(self
+            .take(n)?
+            .iter()
+            .fold(0, |v, b| (v << 8) | u64::from(*b)))
     }
 
     fn length(&mut self, n: usize) -> Result<usize, Error> {

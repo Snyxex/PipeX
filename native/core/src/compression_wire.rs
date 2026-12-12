@@ -154,11 +154,7 @@ pub fn encode(
     output.finish(result)
 }
 
-pub fn decode(
-    input: &[u8],
-    limits: Limits,
-    provider: &impl Provider,
-) -> Result<Vec<u8>, Error> {
+pub fn decode(input: &[u8], limits: Limits, provider: &impl Provider) -> Result<Vec<u8>, Error> {
     check_input(input, limits)?;
     let (&header, payload) = input.split_first().ok_or(Error::MissingHeader)?;
     let codec = Codec::from_header(header)?;
