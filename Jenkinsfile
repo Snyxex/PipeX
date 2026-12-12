@@ -49,7 +49,7 @@ pipeline {
 
     stage('Install current Node.js LTS patches') {
       steps {
-        sh 'mise install node@22 node@24 node@26'
+        sh 'mise install node@24 node@26'
       }
     }
 
@@ -94,27 +94,6 @@ pipeline {
       }
     }
 
-    stage('Quality / Node 22') {
-      steps {
-        sh '''
-          set -eu
-          mise exec node@22 -- bash -c '
-            set -eu
-            node --version
-            npm --version
-            npm ci --ignore-scripts --no-audit --no-fund
-            export PIPEX_JUNIT_DIR="$WORKSPACE/.artifacts/junit/node22"
-            npm run quality:ci
-          '
-        '''
-      }
-      post {
-        always {
-          junit testResults: '.artifacts/junit/node22/*.xml', allowEmptyResults: true, skipPublishingChecks: false
-        }
-      }
-    }
-
     stage('Quality / Node 24') {
       steps {
         sh '''
@@ -133,6 +112,32 @@ pipeline {
         always {
           junit testResults: '.artifacts/junit/node24/*.xml', allowEmptyResults: true, skipPublishingChecks: false
         }
+      }
+    }
+
+    stage('Native Rust quality / Node 24') {
+      steps {
+        sh '''
+          set -eu
+          # The shared agent must have an administrator-provisioned rustup.
+          # Do not silently skip a native gate or download an installer in CI.
+          command -v rustup >/dev/null || {
+            echo 'Native CI requires rustup on the Linux build agent.' >&2
+            exit 1
+          }
+          rustup toolchain install 1.88.0 --profile minimal --component rustfmt --component clippy
+          rustup run 1.88.0 rustc --version
+          rustup run 1.88.0 cargo fmt --all -- --check
+          rustup run 1.88.0 cargo test --workspace --locked
+          rustup run 1.88.0 cargo clippy --workspace --all-targets --locked -- -D warnings
+          rustup run 1.88.0 cargo build --locked -p pipex-napi
+          cp target/debug/libpipex_napi.so target/pipex_napi.node
+          mise exec node@24 -- node native/smoke.mjs
+          mise exec node@24 -- node native/manifest-smoke.mjs
+          mise exec node@24 -- node native/engine-smoke.mjs
+          mise exec node@24 -- node native/async-bridge-smoke.mjs
+          mise exec node@24 -- node native/backend-smoke.mjs
+        '''
       }
     }
 

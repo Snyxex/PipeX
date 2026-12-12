@@ -1,0 +1,58 @@
+[
+  {
+    "name": "empty",
+    "algorithm": "sha256",
+    "secret": "0123456789abcdef",
+    "inputHex": "",
+    "tagHex": "496dc93fa2d26eae500ec0bc37a122706b88f8963cebf0899d0245fae313e241"
+  },
+  {
+    "name": "empty",
+    "algorithm": "sha512",
+    "secret": "0123456789abcdef",
+    "inputHex": "",
+    "tagHex": "adb0be411f72fc80db15ed651e8c2dc802992472d5ed7d0fea238e41af20234fcb839fa863d4f1806f5c6bad36866bbc9593c2019ebb668c5563f56467a16a69"
+  },
+  {
+    "name": "all-bytes",
+    "algorithm": "sha256",
+    "secret": "0123456789abcdef",
+    "inputHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+    "tagHex": "972eb6ef1c5e150b178d642816dd8c74fbd75ec40b05049892918df9cdf81db3"
+  },
+  {
+    "name": "all-bytes",
+    "algorithm": "sha512",
+    "secret": "0123456789abcdef",
+    "inputHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+    "tagHex": "28c5811cb89998654c8210a17988244af3826a66aa783cd8013b3678e9b9ce2f49b08636f76522dbb73273a2dd564fa7993ce4c2f01750de063bd5acc71a9850"
+  },
+  {
+    "name": "unicode-key",
+    "algorithm": "sha256",
+    "secret": "🔐🔐🔐🔐🔐🔐🔐🔐",
+    "inputHex": "506970655800ff",
+    "tagHex": "5ccd58b30c44091eebd9fd433eb00c5369e4b0a2600b2eec41cb192661ede322"
+  },
+  {
+    "name": "unicode-key",
+    "algorithm": "sha512",
+    "secret": "🔐🔐🔐🔐🔐🔐🔐🔐",
+    "inputHex": "506970655800ff",
+    "tagHex": "833d874c85fa4b69511602f9c39ca7e2036992eedaed945b1e3b4cf75bd976db92bca3c8fa4f9f9814201ca22dd30d63acd22bfacf84d2accac61d5e9a76deba"
+  },
+  {
+    "name": "long-key",
+    "algorithm": "sha256",
+    "secret": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "inputHex": "6c6f6e67206b6579",
+    "tagHex": "8a38e41b24ef0916080932e42860ba4b49cc28c7902ac9f6a9c7bffffd21ad16"
+  },
+  {
+    "name": "long-key",
+    "algorithm": "sha512",
+    "secret": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "inputHex": "6c6f6e67206b6579",
+    "tagHex": "74f98d71f01b7086e96238d5f362e20a04e37302900eb587bbff9b7bbc8f06135ddb72db47c37c44cf380ef2133648a12d0e6f6b070bb10e486ad028cea12abe"
+  }
+]
