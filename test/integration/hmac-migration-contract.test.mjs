@@ -65,3 +65,10 @@ for (const algorithm of ['sha256', 'sha512']) {
     assert.equal(chunks.length, 0);
   });
 }
+
+test('Rust fixtures match the SDK reference packets and UTF-8 keys', async () => {
+  const fixture = await readFile(new URL('../fixtures/hmac-migration.txt', import.meta.url), 'utf8');
+  const expected = vectors.map(({ name, algorithm, secret, inputHex, tagHex }) =>
+    [name, algorithm, Buffer.from(secret, 'utf8').toString('hex'), inputHex, tagHex].join('|'));
+  assert.deepEqual(fixture.trimEnd().split('\n'), expected);
+});

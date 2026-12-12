@@ -4,6 +4,7 @@ pub mod compression_wire;
 pub mod engine_runtime;
 pub mod file_runtime;
 pub mod frame_limits;
+pub mod hmac_provider;
 pub mod hmac_wire;
 pub mod manifest;
 pub mod operation_runtime;

@@ -1,8 +1,7 @@
-//! M08a candidate: activate only together with reviewed Cargo dependencies
-//! and a Cargo-generated lockfile. Not registered in lib.rs yet.
+//! Internal RustCrypto provider for the bounded PipeX HMAC wire format.
 use crate::hmac_wire::{self, Algorithm, Error, Tag};
 use crate::pipeline::Limits;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256, Sha512};
 
 pub fn sha256(input: &[u8]) -> [u8; 32] {
@@ -86,7 +85,10 @@ mod tests {
 
     #[test]
     fn existing_sdk_hmac_vectors() {
-        let limits = Limits { max_input: 1024, max_output: 1024 };
+        let limits = Limits {
+            max_input: 1024,
+            max_output: 1024,
+        };
         let mut count = 0;
         for line in include_str!("../../../test/fixtures/hmac-migration.txt").lines() {
             let fields: Vec<_> = line.split('|').collect();
@@ -103,11 +105,22 @@ mod tests {
             expected.extend_from_slice(&tag);
             let mut packet = sign(&input, &key, algorithm, limits).unwrap();
             assert_eq!(packet, expected, "{}", fields[0]);
-            assert_eq!(verify(&packet, &key, algorithm, limits).unwrap(), input);
-            assert_eq!(verify(&packet, b"wrong key", algorithm, limits), Err(Error::Authentication));
+            assert_eq!(verify(&expected, &key, algorithm, limits).unwrap(), input);
+            assert!(verify(&expected[..expected.len() - 1], &key, algorithm, limits).is_err());
+            assert_eq!(
+                verify(&tag[..tag.len() - 1], &key, algorithm, limits),
+                Err(Error::Truncated)
+            );
+            assert_eq!(
+                verify(&packet, b"wrong key", algorithm, limits),
+                Err(Error::Authentication)
+            );
             let last = packet.len() - 1;
             packet[last] ^= 1;
-            assert_eq!(verify(&packet, &key, algorithm, limits), Err(Error::Authentication));
+            assert_eq!(
+                verify(&packet, &key, algorithm, limits),
+                Err(Error::Authentication)
+            );
             count += 1;
         }
         assert_eq!(count, 8);
@@ -116,9 +129,21 @@ mod tests {
     #[test]
     fn budgets_and_truncation() {
         let key = b"0123456789abcdef";
-        let limits = Limits { max_input: 64, max_output: 32 };
-        assert_eq!(sign(b"x", key, Algorithm::Sha256, limits), Err(Error::OutputLimit));
-        assert_eq!(verify(&[0; 31], key, Algorithm::Sha256, limits), Err(Error::Truncated));
-        assert_eq!(verify(&[0; 65], key, Algorithm::Sha256, limits), Err(Error::InputLimit));
+        let limits = Limits {
+            max_input: 64,
+            max_output: 32,
+        };
+        assert_eq!(
+            sign(b"x", key, Algorithm::Sha256, limits),
+            Err(Error::OutputLimit)
+        );
+        assert_eq!(
+            verify(&[0; 31], key, Algorithm::Sha256, limits),
+            Err(Error::Truncated)
+        );
+        assert_eq!(
+            verify(&[0; 65], key, Algorithm::Sha256, limits),
+            Err(Error::InputLimit)
+        );
     }
 }

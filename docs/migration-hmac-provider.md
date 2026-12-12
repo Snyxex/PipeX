@@ -1,31 +1,22 @@
-# M08a — RustCrypto provider candidate (blocked on dependency activation)
+# M08a — internal RustCrypto HMAC provider
 
-The candidate in native/core/src/hmac_provider.rs uses RustCrypto SHA-256,
-SHA-512 and HMAC with verify_slice. It preserves the existing hmac_wire
-bounds and raw appended tag format. It accepts key bytes; the SDK remains
-responsible for JS UTF-16 length validation and UTF-8 conversion.
+The unpublished core registers `hmac_provider` and delegates HMAC-SHA-256
+and HMAC-SHA-512 to RustCrypto. The SDK still runs its TypeScript hashing
+plugin. The provider takes the key bytes produced by the SDK's UTF-8 encoding.
+The existing wire helper checks input and output budgets before computing
+a tag or allocating a packet. Verification uses `Mac::verify_slice` before
+returning a borrowed payload.
 
-Candidate dependency pair: hmac 0.12.1 and sha2 0.10.9 (compatible API
-generation, not a claim that these are latest or security-approved).
-References: https://docs.rs/hmac/0.12.1/hmac/ and
-https://docs.rs/sha2/0.10.9/sha2/. Review advisories, MSRV, licenses,
-transitive dependencies and secret-state zeroization before activation.
+Cargo resolves `hmac` 0.13.0 (MSRV 1.85) and `sha2` 0.11.3 (MSRV 1.88).
+The direct dependencies and the added transitive lockfile entries declare
+MIT or Apache-2.0 licensing. Both direct crates enable their zeroize feature.
+The caller owns the input key bytes and the JS secret string. Clearing those
+or all compiler-generated copies is outside the provider's guarantees.
 
-The file is deliberately not registered in lib.rs. Cargo.toml and Cargo.lock
-remain unchanged. The authoring environment has no Rust/Cargo executable;
-both Jenkins contexts on 17b0b2e8 report error. Do not manually invent
-lockfile entries or disable --locked. Activation requires actual Cargo
-dependency resolution with pinned Rust 1.88.0, lockfile review, module
-registration, cargo fmt/test/clippy, and native/SDK interoperability checks.
-The candidate contains three tests covering known SHA digests, eight
-existing HMAC vectors, wrong keys, tampering, limits and truncation.
-These Rust tests are not compiled or executed. The text fixture mirrors
-the JSON vectors; guard against fixture drift in future CI.
-
-Independent check during this milestone: all eight existing compression
-fixtures match locally generated Python gzip, Brotli and libzstd outputs
-byte for byte (including both empty and binary inputs). No fixture change
-was necessary. This does not validate Rust codec providers.
-
-No native HMAC stream implementation, SDK routing, production crypto
-switch, new dependency or release is included.
+Run `cargo test --locked -p pipex-core --lib hmac_provider::tests` for the
+known SHA digests, eight independent SDK HMAC vectors, authentication failures,
+truncation and budgets. After the SDK build, run
+`node --test test/integration/hmac-migration-contract.test.mjs` for the
+TypeScript binary/stream paths and agreement between the two fixture files.
+See [the wire contract](migration-hmac-contracts.md) for fixture provenance
+and the separate requirements for SDK routing and streaming.
