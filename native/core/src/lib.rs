@@ -11,6 +11,7 @@ pub mod hmac_wire;
 pub mod manifest;
 pub mod operation_runtime;
 pub mod pipeline;
+pub mod pxae_key;
 pub mod pxae_wire;
 pub mod pxkm_wire;
 pub mod pxkq_wire;

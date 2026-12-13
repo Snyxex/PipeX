@@ -73,3 +73,58 @@ validation. It does not authenticate ciphertext. The SHA-512 binding, HKDF,
 secure randomness, actual AEAD operations and secret zeroization remain pending.
 Four additional Rust tests exercise the historical packet frames and exact
 context bytes. Tests have not been executed in the authoring environment.
+
+## M08e — Internal PXAE v1 key and AAD provider
+
+The binary oracle is the unchanged decryptBuffer in encryptionFormat.ts,
+with digestAssociatedData and bindAssociatedData from associatedData.ts.
+
+| Profile | Derivation and algorithm selection |
+| --- | --- |
+| EncryptionPlugin 4.0.0, direct PXAE v1 | HKDF-SHA-256. The 32-byte master is IKM; bytes 12..28 of the parsed global header are the 16-byte salt. Expand to 32 bytes with UTF-8 info consisting of `PipeX AEAD framed v1:` immediately followed by the incoming algorithm name (`aes-256-gcm` or `chacha20-poly1305`). |
+| PostQuantumEncryptionPlugin 1.0.0, inner PXAE v1 in PXKQ v1 | Same derivation, with one NUL byte and SHA-512 of the complete outer header appended to info. The inner header algorithm must match the configured algorithm; the real PXKQ caller configures AES-256-GCM. The digest covers the six-byte outer prefix and all encapsulation bytes. SHA-512 receives the raw bytes, without an additional label. |
+| Unversioned legacy encryption | Uses the master directly. The framed HKDF and frame AAD have no legacy counterpart. The existing caller's legacy policy remains authoritative. |
+| KMS EncryptionPlugin 2.1.0, PXKM v1 | Separate format and key source; it shares the associated-data digest helper but authenticates a different header. This provider is for PXAE. |
+
+Associated data is optional. A supplied Uint8Array (including a Buffer) is
+limited to 65536 bytes inclusive. Hash only the caller's view. The snapshot
+is SHA-512 of UTF-8 `PipeX associated data v1`, one NUL, and the raw bytes.
+Absence omits the binding entirely; empty input produces the 64-byte digest
+of the domain and NUL. This binding is independent of HKDF. The existing
+frame_aad helper concatenates 28 original global header bytes, the optional
+binding, and 13 original frame header bytes, producing 41 or 105 bytes.
+The same rule covers data and authenticated final frames. The enclosing
+reader enforces frame and input limits and validates the PXKQ suite/header
+before passing a context. Hashing borrows the input and has fixed-size state.
+
+The shared contract fixture is `test/fixtures/pxae-key-aad.txt`.
+It contains synthetic known answers generated with Node crypto. The master
+is bytes 00..1f; the salt is 10..1f. Data is 00ff41 followed by an empty
+final frame. Context suite N consists of its PXKQ v1 prefix and its suite's
+ciphertext length filled with byte N. These bytes exercise context binding
+only. A separate empty-context helper vector captures the difference between
+an empty Buffer and undefined; an empty context cannot be a valid PXKQ
+header. Binary caller AAD is 00ff41; the maximum-size vector uses 65536
+copies of a5. Each fixture specifies a derived key, optional binding, both
+complete frame AADs and a packet accepted by the original TS reader.
+The test compiles the internal TS reader into a temporary directory.
+Rust reads the same fixtures and compares bytes without implementing AEAD.
+KEM validity, native tag verification, secure salt generation and streaming
+are outside this evidence.
+
+Cargo added RustCrypto hkdf 0.13.0 with default features disabled; its HMAC
+dependency was already locked. zeroize 1.9.2 became a direct dependency.
+Both declare Rust 1.85 and dual MIT/Apache-2.0 licensing and built under
+Rust 1.88.0. Caller keys are borrowed. The provider clears its extracted PRK
+and zeroizes the owned derived-key buffer on drop. The key wrapper has no
+Debug implementation. This covers the provider-owned buffers; wiping every
+library/compiler temporary has not been established.
+
+The [RustSec database snapshot](https://github.com/RustSec/advisory-db/tree/9af89d8dc6de67777f9d58b78106c8add835ea2b/crates)
+contained no package entries for hkdf, hmac or zeroize. For shared
+dependencies, the resolved sha2 0.11.3, cmov 0.5.4 and ctutils 0.4.9
+meet the respective patched ranges >=0.9.8, >=0.4.4 and >=0.4.4 in
+[RUSTSEC-2021-0100](https://rustsec.org/advisories/RUSTSEC-2021-0100.html),
+[RUSTSEC-2026-0003](https://rustsec.org/advisories/RUSTSEC-2026-0003.html)
+and [RUSTSEC-2026-0385](https://rustsec.org/advisories/RUSTSEC-2026-0385.html).
+This was a scoped dependency check on 2026-12-13.
