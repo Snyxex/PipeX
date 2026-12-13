@@ -19,6 +19,7 @@ pub mod signature_policy;
 pub mod stream_runtime;
 pub mod worker_pool;
 pub mod worker_scheduler;
+pub mod zstd_provider;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum LimitExceeded {
