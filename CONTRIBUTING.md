@@ -1,10 +1,10 @@
 # Contributing to PipeX
 
-PipeX is a Node.js 22+ TypeScript data-transformation library. Contributions to documentation, tests, bug fixes and focused functionality are welcome under the MIT license. Review [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) and [SECURITY.md](SECURITY.md) before posting.
+PipeX is a Node.js 24+ TypeScript data-transformation library. Contributions to documentation, tests, bug fixes and focused functionality are welcome under the MIT license. Review [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) and [SECURITY.md](SECURITY.md) before posting.
 
 ## Development setup
 
-For development use npm 12, Git and Node.js **22.22.2+**, **24.15.0+** or **26+** on the corresponding release line. These versions satisfy both npm and the source build toolchain. With npm 12, a Git dependency install requires `--allow-git=root` for a trusted, directly specified Git ref.
+For development use npm 12, Git and Node.js **24.15.0+** or **26+** on the corresponding release line. These versions satisfy both npm and the source build toolchain. With npm 12, a Git dependency install requires `--allow-git=root` for a trusted, directly specified Git ref.
 
 Clone the repository, then run the following commands.
 
@@ -28,7 +28,7 @@ Use **Conventional Commits**, preferably `feat:`, `fix:`, `docs:`, `test:`, `ref
 
 ## Design and compatibility
 
-The package exposes both ESM and CommonJS builds and TypeScript declarations. Preserve subpath exports, stream backpressure, cancellation, bounded memory, file-root protections and cryptographic authentication. The binary pack/unpack API is serialization, not encryption. The `dlq` sink is caller-managed and has no implicit persistence or replay. Add regression tests for bug fixes, and update README/API docs and changelog for user-visible changes. Test on the Node.js 22/24/26 matrix when feasible.
+The package exposes both ESM and CommonJS builds and TypeScript declarations. Preserve subpath exports, stream backpressure, cancellation, bounded memory, file-root protections and cryptographic authentication. The binary pack/unpack API is serialization, not encryption. The `dlq` sink is caller-managed and has no implicit persistence or replay. Add regression tests for bug fixes, and update README/API docs and changelog for user-visible changes. Test on the Node.js 24/26 matrix when feasible.
 
 ## Jenkins and releases
 

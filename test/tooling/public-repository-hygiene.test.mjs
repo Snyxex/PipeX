@@ -48,3 +48,8 @@ test('public CI documentation never embeds private Jenkins hosts or personal con
       'Personal email addresses belong outside public CI docs: ' + path);
   }
 });
+
+test('product docs contain only maintained public guides', async () => {
+  const names = await readdir(new URL('../../docs/', import.meta.url));
+  assert.deepEqual(names.sort(), ['api.md', 'architecture.md', 'encryption-v4-migration.md', 'enterprise.md', 'security.md'].sort());
+});
