@@ -14,3 +14,6 @@ Before working on PipeX, read [skills/README.md](skills/README.md) and select th
 
 ## Development
 Read `README.md`, `docs/enterprise.md`, `src/core/types.ts`, controllers and tests as needed. Run `npm run quality:ci` for the standard checks. Run `node scripts/validate-ai-skills.mjs` when changing skills. Report actual execution status, not assumed success.
+
+## Public documentation
+Keep `docs/` limited to current product documentation. Do not commit operator infrastructure, internal milestone reports, release runbooks, private endpoints or agent work logs. Keep public contributor guidance generic and verify documented APIs and runtime requirements against source and package metadata.
