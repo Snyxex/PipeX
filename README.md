@@ -159,9 +159,9 @@ pipex migrate --config ./pipex.mjs --root ./data --dry-run
 
 Run `pipex migrate` with the same configuration to execute the plan. The dry run authenticates each input, checks target paths, and checks both pipeline configurations. Each command reports JSON on stdout and exits nonzero on failure. Submit pending entries again to resume. Successful outputs are committed individually. The same batch operation is available to applications as `migrateFiles(source, destination, entries, allowedRoot, { dryRun })`.
 
-`signFile(input, privateKey, allowedRoot)` and `verifyFileSignature(input, signature, publicKey, allowedRoot)` accept ML-DSA or SLH-DSA key objects for post-quantum signatures. The key type selects the algorithm. The existing RSA key path reads and writes RSA-PSS signatures. Store the signature alongside the file and obtain the public key from a trusted source. See [file signatures](docs/security.md#file-signatures) for the signed bytes and runtime requirements.
+`signFile(input, privateKey, allowedRoot)` and `verifyFileSignature(input, signature, publicKey, allowedRoot)` accept ML-DSA or SLH-DSA key objects for post-quantum signatures. The key type selects the algorithm. The existing RSA key path reads and writes RSA-PSS signatures. Store the signature alongside the file and obtain the public key from a trusted source. See [file signatures](docs/security/threat-model.md#file-signatures) for the signed bytes and runtime requirements.
 
-Use `sourceEngine.file.reencrypt(input, output, destinationEngine, allowedRoot, { signal })` to migrate an encrypted file to a new key or suite. Configure the source engine for decryption and the destination engine for encryption. PipeX streams decrypted bytes between the pipelines in memory and commits the new encrypted file when both finish. Use distinct source and destination paths. See the [rolling upgrade guide](docs/encryption-v4-migration.md#rolling-out-post-quantum-encryption).
+Use `sourceEngine.file.reencrypt(input, output, destinationEngine, allowedRoot, { signal })` to migrate an encrypted file to a new key or suite. Configure the source engine for decryption and the destination engine for encryption. PipeX streams decrypted bytes between the pipelines in memory and commits the new encrypted file when both finish. Use distinct source and destination paths. See the [rolling upgrade guide](docs/security/encryption-migration.md#rolling-out-post-quantum-encryption).
 
 ### Streams
 
@@ -215,17 +215,17 @@ const encrypted = await sender.binary.run(Buffer.from('confidential'));
 const restored = await recipient.binary.undo(encrypted, { expectedType: 'buffer' });
 ```
 
-The same plugin supports `stream.pipe()`, `file.process()`, and `file.reverse()`. See the [security model](docs/security.md#recipient-key-encryption) for key handling, compatibility, and stream finalization.
+The same plugin supports `stream.pipe()`, `file.process()`, and `file.reverse()`. See the [security model](docs/security/threat-model.md#recipient-key-encryption) for key handling, compatibility, and stream finalization.
 
-For a mixed deployment, keep using the existing encryption plugin for recipients on older PipeX versions and enable the new plugin for recipients provisioned for the selected KEM suite. See the [rolling upgrade guide](docs/encryption-v4-migration.md#rolling-out-post-quantum-encryption).
+For a mixed deployment, keep using the existing encryption plugin for recipients on older PipeX versions and enable the new plugin for recipients provisioned for the selected KEM suite. See the [rolling upgrade guide](docs/security/encryption-migration.md#rolling-out-post-quantum-encryption).
 
-Classic, recipient-key, and KMS encryption accept optional `associatedData`, such as a trusted tenant or record identifier encoded with `Buffer.from(id, 'utf8')`. Configure the same bytes for encryption and decryption. See [associated data](docs/security.md#associated-data).
+Classic, recipient-key, and KMS encryption accept optional `associatedData`, such as a trusted tenant or record identifier encoded with `Buffer.from(id, 'utf8')`. Configure the same bytes for encryption and decryption. See [associated data](docs/security/threat-model.md#associated-data).
 
 Use `supportsPostQuantumEncryption(algorithm)` to check the selected mode at startup. Use `inspectEncryptionEnvelope(data)` to identify a recognized header for diagnostics. Configure the recipient's mode and key through your application's trusted configuration.
 
 ### Require post-quantum protection
 
-Set `requirePostQuantum: true` on a `DataEngine` to require a post-quantum envelope for binary, stream, and file transformations. Use the same option separately on file-signature calls to require ML-DSA or SLH-DSA. For Node TLS, `postQuantumTlsOptions({ requirePostQuantumAuthentication: true })` requires hybrid key exchange and ML-DSA handshake signatures. The [security guide](docs/security.md#requiring-post-quantum-protection) shows how to configure each layer.
+Set `requirePostQuantum: true` on a `DataEngine` to require a post-quantum envelope for binary, stream, and file transformations. Use the same option separately on file-signature calls to require ML-DSA or SLH-DSA. For Node TLS, `postQuantumTlsOptions({ requirePostQuantumAuthentication: true })` requires hybrid key exchange and ML-DSA handshake signatures. The [security guide](docs/security/threat-model.md#requiring-post-quantum-protection) shows how to configure each layer.
 
 Run the [rolling upgrade and key rotation example](examples/encryption-rollout.mjs) from the built checkout with `npm run test:examples`.
 
@@ -235,7 +235,7 @@ Register with `engine.use(plugin)` in the intended order, or use `DataEngine.fro
 
 Check a configured chain before reading a file or opening a stream with `engine.preflight({ target: 'file', reverse: true, requireNativeStreaming: true })`. The result contains `ok` and structured `issues` for unsupported capabilities or a global object schema.
 
-Read [the full API reference](docs/api.md) for the plugin contract, constructor options, and error types.
+Read [the full API reference](docs/api/reference.md) for the plugin contract, constructor options, and error types.
 
 ## Streaming & Backpressure
 
@@ -286,7 +286,7 @@ Backpressure propagates through the transforms: a slow downstream writable pause
 
 ## API Reference
 
-See **[docs/api.md](docs/api.md)** for public entry points, signatures, options, return values, error classes, and serialization semantics.
+See **[docs/api/reference.md](docs/api/reference.md)** for public entry points, signatures, options, return values, error classes, and serialization semantics.
 
 Primary operations:
 
@@ -316,7 +316,7 @@ engine.stream.pipe(source, destination, reverse?, options?)
 
 **Compatibility:** Version 4 encryption writes framed `PXAE` only. Set `allowLegacyDecrypt: true` to read unversioned v3 data during migration, and set it to `false` after migration. If omitted, the binary API rejects v3 and the stream and file APIs retain their historical v3 reader. Keep the original plugin configuration and secrets for data you need to restore.
 
-See [Encryption migration](docs/encryption-v4-migration.md) and [Production security](docs/enterprise.md).
+See [Encryption migration](docs/security/encryption-migration.md) and [Production security](docs/guides/production.md).
 
 ## Error Handling
 
@@ -357,14 +357,16 @@ const limited = new DataEngine({
 });
 ```
 
-These are example limits, not all defaults. See [resource-limit details](docs/enterprise.md#resource-limits).
+These are example limits, not all defaults. See [resource-limit details](docs/guides/production.md#resource-limits).
 
 ## Documentation
 
-- [Complete public API reference](docs/api.md)
-- [Architecture](docs/architecture.md)
-- [Production operations and security](docs/enterprise.md)
-- [Encryption v4 migration](docs/encryption-v4-migration.md)
+- [Documentation index](docs/README.md)
+
+- [Complete public API reference](docs/api/reference.md)
+- [Architecture](docs/architecture/overview.md)
+- [Production operations and security](docs/guides/production.md)
+- [Encryption v4 migration](docs/security/encryption-migration.md)
 - [Changelog](CHANGELOG.md)
 
 ## Contributing & License

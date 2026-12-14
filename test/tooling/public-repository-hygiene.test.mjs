@@ -31,7 +31,7 @@ test('official Jenkins documentation is allowed but operator endpoints are rejec
 });
 
 test('public CI documentation never embeds private Jenkins hosts or personal contact endpoints', async () => {
-  const docs = (await readdir(new URL('../../docs/', import.meta.url)))
+  const docs = (await readdir(new URL('../../docs/', import.meta.url), { recursive: true }))
     .filter(name => name.endsWith('.md')).map(name => 'docs/' + name);
   const pipelines = (await readdir(new URL('../../', import.meta.url)))
     .filter(name => name.startsWith('Jenkinsfile'));
@@ -51,5 +51,5 @@ test('public CI documentation never embeds private Jenkins hosts or personal con
 
 test('product docs contain only maintained public guides', async () => {
   const names = await readdir(new URL('../../docs/', import.meta.url));
-  assert.deepEqual(names.sort(), ['api.md', 'architecture.md', 'encryption-v4-migration.md', 'enterprise.md', 'security.md'].sort());
+  assert.deepEqual(names.sort(), ['README.md', 'getting-started', 'guides', 'api', 'architecture', 'integrations', 'configuration', 'security', 'performance', 'contributing'].sort());
 });
