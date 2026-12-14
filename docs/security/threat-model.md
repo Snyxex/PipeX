@@ -116,4 +116,4 @@ Within that model, AEAD authenticates encrypted frames and finalization. It does
 
 ## Reporting
 
-Follow the private disclosure instructions in [../SECURITY.md](../SECURITY.md). Never include production keys, customer data, or exploitable details in a public issue.
+Follow the private disclosure instructions in [../SECURITY.md](../../SECURITY.md). Never include production keys, customer data, or exploitable details in a public issue.

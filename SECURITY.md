@@ -30,4 +30,4 @@ Node.js 24 and 26 are the project's CI targets; Node.js 22 is the minimum packag
 - Restrict file operations to an application-controlled `allowedRoot`; handle symbolic links and filesystem races carefully.
 - Jenkins is the only CI system. Do not expose privileged CI agents or npm publishing credentials to untrusted PR code.
 - If a secret is exposed, **revoke or rotate it immediately**. Deleting a file or adding an ignore rule does not remove the secret from prior commits.
-- See [security guidance](docs/security.md) and [enterprise guidance](docs/enterprise.md). A keyword or regex scan does not prove the complete Git object history is secret-free.
+- See [security guidance](docs/security/threat-model.md) and [enterprise guidance](docs/guides/production.md). A keyword or regex scan does not prove the complete Git object history is secret-free.

@@ -1,0 +1,16 @@
+# PipeX documentation
+
+- [Getting started](getting-started/README.md)
+- [Transformations](guides/transformations.md)
+- [Data interfaces](guides/data-interfaces.md)
+- [Streaming](guides/streaming.md)
+- [Error handling](guides/error-handling.md)
+- [Production operations](guides/production.md)
+- [API reference](api/reference.md)
+- [Architecture](architecture/overview.md)
+- [Integrations](integrations/README.md)
+- [Configuration](configuration/README.md)
+- [Security](security/threat-model.md)
+- [Encryption migration](security/encryption-migration.md)
+- [Performance](performance/README.md)
+- [Contributing](contributing/README.md)

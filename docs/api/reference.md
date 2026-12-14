@@ -130,7 +130,7 @@ interface EngineLimits {
 }
 ```
 
-`EngineConfig` accepts the same `requirePostQuantum` setting. With it enabled, `preflight()` reports `POST_QUANTUM_ENCRYPTION_REQUIRED` when the last forward plugin is missing or isn't built-in PQ encryption. It reports `CLASSICAL_ENCRYPTION_FORBIDDEN` for pipelines containing classic encryption or KMS encryption. See [policy configuration and examples](security.md#requiring-post-quantum-protection).
+`EngineConfig` accepts the same `requirePostQuantum` setting. With it enabled, `preflight()` reports `POST_QUANTUM_ENCRYPTION_REQUIRED` when the last forward plugin is missing or isn't built-in PQ encryption. It reports `CLASSICAL_ENCRYPTION_FORBIDDEN` for pipelines containing classic encryption or KMS encryption. See [policy configuration and examples](../security/threat-model.md#requiring-post-quantum-protection).
 
 ```ts
 engine.setDlq(stream: Writable): this;
@@ -213,7 +213,7 @@ new KmsEncryptionPlugin(options: {
 
 `CompressionPlugin` accepts integer levels 0–9 for `gzip`, 0–11 for `brotli`, and 1–22 for `zstd`. Zstandard defaults to level 3. Use `{ type: 'none' }` for pass-through. Reverse operations detect the codec from the packet. `supportsZstdCompression()` is exported from the root and `@snyxex/pipex/compression`. It checks for the native decoder fixes and bindings available on Node.js 24.22+ on the 24 line or 26.10+ on the 26 line. PipeX caps the Zstandard frame window at 8 MiB.
 
-`EncryptionPlugin` rejects non-32-byte keys, unsupported algorithms, and invalid frame or legacy options. `HashingPlugin` requires a secret of at least 16 characters and supports keyed HMAC. `WorkerPoolPlugin` runs caller-owned worker exports, rejects admission beyond bounds, and has `close(options?: {force?: boolean}): Promise<void>`. `KmsEncryptionPlugin` supports binary operations and validates provider capabilities. All three encryption plugins support optional [associated data](security.md#associated-data) up to 64 KiB.
+`EncryptionPlugin` rejects non-32-byte keys, unsupported algorithms, and invalid frame or legacy options. `HashingPlugin` requires a secret of at least 16 characters and supports keyed HMAC. `WorkerPoolPlugin` runs caller-owned worker exports, rejects admission beyond bounds, and has `close(options?: {force?: boolean}): Promise<void>`. `KmsEncryptionPlugin` supports binary operations and validates provider capabilities. All three encryption plugins support optional [associated data](../security/threat-model.md#associated-data) up to 64 KiB.
 
 Also exported: `BenchmarkPlugin`, `ValidationPlugin`, `Plugins`, and plugin option types `CompressionOptions`, `CompressionType`, `EncryptionOptions`, `EncryptionAlgorithm`, `HashingOptions`, `HashAlgorithm`, `WorkerPoolOptions`, `ValidationOptions`, and `KmsEncryptionOptions`.
 
@@ -436,7 +436,7 @@ The `PXAE` header uses wire-format version 1, while the encryption plugin implem
 
 ## Resource and security guidance
 
-See [production operations](enterprise.md), [architecture](architecture.md), and [encryption migration](encryption-v4-migration.md). Prefer explicit operation limits and timeouts, native streams for large payloads, private filesystem roots, and external key storage. `piscina` and `koffi` are regular dependencies even though worker and native-file usage is opt-in at runtime.
+See [production operations](../guides/production.md), [architecture](../architecture/overview.md), and [encryption migration](../security/encryption-migration.md). Prefer explicit operation limits and timeouts, native streams for large payloads, private filesystem roots, and external key storage. `piscina` and `koffi` are regular dependencies even though worker and native-file usage is opt-in at runtime.
 
 ## Typed errors
 
