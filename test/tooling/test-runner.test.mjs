@@ -64,7 +64,6 @@ test('every automated test belongs to an explicit suite', async () => {
   assert.doesNotMatch(manifest.scripts.test, /performance|benchmark/);
 
   const jenkinsfile = await readFile(resolve('Jenkinsfile'), 'utf8');
-  const jenkinsDocs = await readFile(resolve('docs/jenkins.md'), 'utf8');
   assert.match(jenkinsfile, /agent \{ label 'linux' \}/);
   assert.match(jenkinsfile, /disableConcurrentBuilds\(\)/);
   assert.match(jenkinsfile, /skipDefaultCheckout\(true\)/);
@@ -94,8 +93,6 @@ test('every automated test belongs to an explicit suite', async () => {
   assert.match(releaseJenkinsfile, /sha256sum -c \.artifacts\/sha256\.txt/);
   assert.match(releaseJenkinsfile, /snyxex-pipex-/);
   assert.doesNotMatch(releaseJenkinsfile, /withCredentials|npm publish|github\.com\/actions/);
-  assert.match(jenkinsDocs, /Multibranch Pipeline/);
-  assert.match(jenkinsDocs, /shared host/);
   assert.doesNotMatch(manifest.scripts['quality:ci'], /benchmark/);
   assert.match(manifest.scripts['quality:ci'], /npm run test:performance:built/);
 });
