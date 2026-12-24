@@ -98,6 +98,28 @@ The reader must supply exactly the bytes used by the writer for authentication t
 - Malformed/truncated headers or frames, limit violations, and cancelled operations reject. Not every parse error is an `AuthenticationError`; validate by error classification rather than exposing internal distinctions to untrusted clients.
 - Errors should not include secret key material or ciphertext. Avoid logging raw exceptions from external KMS clients or private payloads.
 
+## Plugin trust boundaries and isolation
+
+- **In-process plugins are trusted code:** Any plugin registered with `engine.use(...)` executes inside the application's Node.js process and shares memory, `node:crypto` access, and caller-supplied keys/plaintexts. Never load untrusted or third-party plugins into an in-process `DataEngine` that holds production keys or sensitive payloads.
+- **Untrusted or isolated execution:** For untrusted transformations, run them out-of-process in an OS-isolated worker/container with minimal filesystem/network privileges, or use `WorkerPool` (`@snyxex/pipex/parallel`) without passing master keys into the worker environment.
+- **Serialization boundaries:** Validation and MessagePack decoding enforce frame/depth/type limits before user schema callbacks run, but they do not sandbox arbitrary JavaScript code inside custom plugins.
+
+## KMS and key lifecycle responsibilities
+
+- **Key separation:** Use distinct master keys and KMS key IDs per environment (dev/staging/prod), tenant, and purpose (payload encryption vs. HMAC vs. detached file signing). Bind tenant/record context via `associatedData`.
+- **Key rotation:** Rotate master keys and recipient keys according to organizational policy (e.g., NIST SP 800-57). Keep previous decryption keys or KMS key versions available only as long as needed to migrate/re-encrypt stored records (`reencryptFile()` / `EncryptionPlugin` key ring), then retire them.
+- **KMS provider contract:** `KmsEncryptionPlugin` enforces central timeouts/cancellation and zeroes plaintext data-key buffers best-effort after use (including late-resolving provider responses after abort). Provider authentication, IAM least privilege, audit logging, and key-wrapping availability remain the caller/operator's responsibility.
+
+## Memory, key lifetimes, and runtime limitations
+
+- **Best-effort zeroing:** PipeX zeroes internal temporary cryptographic buffers (`derivedKey`, `nonce`, `frameBody`, `pending`, KMS plaintext data keys, and PQ shared-secret buffers) via `.fill(0)` on completion, error, or abort.
+- **Caller-owned buffers:** Master keys passed to `EncryptionPlugin` and input/output `Buffer` values returned to the caller remain live until the caller zeroes or releases them.
+- **JavaScript / V8 runtime limits:** Node.js/V8 garbage collection may relocate or copy `Buffer`/`TypedArray` backing stores, and small pooled allocations or core/heap dumps can retain key or plaintext fragments. Disable core dumps in production (`ulimit -c 0`), restrict heap-snapshot signals, and never log raw buffers or `KmsEncryptionPlugin` provider errors.
+
+## Cryptographic standardization vs. FIPS 140-3
+
+PipeX relies on standardized algorithms implemented by Node.js `node:crypto` / OpenSSL: AES-256-GCM (NIST SP 800-38D), HKDF-SHA-256 (RFC 5869), HMAC-SHA-256/512 (FIPS 198-1), ML-KEM (FIPS 203), ML-DSA (FIPS 204), and SLH-DSA (FIPS 205). Using standardized algorithms does **not** by itself constitute FIPS 140-3 cryptographic module validation; environments requiring FIPS 140-3 must explicitly configure and verify a FIPS-validated Node.js/OpenSSL provider at the host runtime level.
+
 ## Threat model
 
 The protected assets are the confidentiality and integrity of transformed data and application-held encryption keys. The attacker may control or tamper with stored ciphertext, frames, network transport, or metadata; they are **not** assumed to know the 32-byte key or to execute arbitrary code inside the application process.

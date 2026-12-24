@@ -137,9 +137,9 @@ function parseHeader(header: Buffer, limits: FormatLimits): ParsedHeader {
 }
 
 function deriveKey(options: EncryptionFormatOptions, header: ParsedHeader): Buffer {
+  if (header.algorithm !== options.algorithm) throw new AuthenticationError();
   const info = Buffer.from(`PipeX AEAD framed v${VERSION}:${header.algorithm}`, 'utf8');
   if (!options.keyContext) return Buffer.from(hkdfSync('sha256', options.key, header.salt, info, 32));
-  if (header.algorithm !== options.algorithm) throw new AuthenticationError();
   // Hash the full KEM header to stay within Node's fixed HKDF info size limit.
   const contextDigest = createHash('sha512').update(options.keyContext).digest();
   const envelopeInfo = Buffer.concat([info, Buffer.from([0]), contextDigest]);
