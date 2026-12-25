@@ -120,6 +120,12 @@ The reader must supply exactly the bytes used by the writer for authentication t
 
 PipeX relies on standardized algorithms implemented by Node.js `node:crypto` / OpenSSL: AES-256-GCM (NIST SP 800-38D), HKDF-SHA-256 (RFC 5869), HMAC-SHA-256/512 (FIPS 198-1), ML-KEM (FIPS 203), ML-DSA (FIPS 204), and SLH-DSA (FIPS 205). Using standardized algorithms does **not** by itself constitute FIPS 140-3 cryptographic module validation; environments requiring FIPS 140-3 must explicitly configure and verify a FIPS-validated Node.js/OpenSSL provider at the host runtime level.
 
+## BSI TR-02102 alignment notes
+
+- **Disable legacy v3 decryption:** Always pass `allowLegacyDecrypt: false` explicitly to `EncryptionPlugin` for `stream` and `file` operations in production; the implicit `undefined` fallback on `stream`/`file` is retained solely for backwards-compatible migrations.
+- **Post-quantum parameter selection:** For long-term confidentiality or BSI TR-02102-1 alignment, choose `ML-KEM-768`, `ML-KEM-1024`, or hybrid `MLKEM768-X25519` rather than `ML-KEM-512`, and `ML-DSA-65`/`ML-DSA-87` rather than `ML-DSA-44` for detached file signatures.
+- **Operational hygiene:** Pair payload encryption with TLS 1.3 (`postQuantumTlsOptions()`), strict host/process isolation, and verified encrypted backups.
+
 ## Release integrity and SBOM
 
 Release candidates (`Jenkinsfile.release-check`) and isolated npm stage publications (`Jenkinsfile.npm-publish`) enforce mandatory gates: pinned `main` commit verification, `scripts/release-preflight.mjs --online`, full-history `gitleaks` scanning, `npm run quality:ci`, `npm audit --audit-level=high`, clean consumer tarball verification (`scripts/verify-packed-consumer.mjs`), SHA-256 checksums (`.artifacts/sha256.txt`), and CycloneDX SBOM generation (`.artifacts/sbom.cdx.json`). Self-hosted Jenkins does not emit npm OIDC `--provenance` attestations (which require GitHub Actions or GitLab CI OIDC); npm 2FA approval remains mandatory before public release.
