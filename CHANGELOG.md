@@ -4,6 +4,12 @@ Changes are documented here for users and downstream maintainers. Versioned rele
 
 ## Unreleased
 
+## 1.1.2
+
+- Enforce `PXAE` header algorithm match during authenticated encryption decryption.
+- Add NIST/RFC cryptographic test vectors, fuzz tests, and threat-model / BSI TR-02102 security documentation.
+- Generate CycloneDX SBOMs in the release pipelines.
+
 ## 1.1.1
 
 - Added optional post-quantum enforcement for pipelines and detached file signatures, plus Node TLS options for hybrid key exchange and required ML-DSA handshake signatures.
