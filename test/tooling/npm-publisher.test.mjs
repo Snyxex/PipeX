@@ -13,6 +13,8 @@ test('npm staging is isolated, manually approved and absent from normal CI', asy
   assert.doesNotMatch(publisher, /EXPECTED_COMMIT|EXPECTED_SHA256/);
   assert.match(publisher, /sha256sum -c \.artifacts\/sha256\.txt/);
   assert.match(publisher, /archiveArtifacts artifacts: '\.artifacts\/\*\.tgz/);
+  assert.match(publisher, /npm sbom --sbom-format=cyclonedx --omit=dev/);
+  assert.match(readonly, /npm sbom --sbom-format=cyclonedx --omit=dev/);
   assert.match(publisher, /release-preflight\.mjs/);
   assert.match(publisher, /gitleaks git --redact/);
   assert.match(publisher, /npm run quality:ci/);

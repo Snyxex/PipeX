@@ -120,6 +120,10 @@ The reader must supply exactly the bytes used by the writer for authentication t
 
 PipeX relies on standardized algorithms implemented by Node.js `node:crypto` / OpenSSL: AES-256-GCM (NIST SP 800-38D), HKDF-SHA-256 (RFC 5869), HMAC-SHA-256/512 (FIPS 198-1), ML-KEM (FIPS 203), ML-DSA (FIPS 204), and SLH-DSA (FIPS 205). Using standardized algorithms does **not** by itself constitute FIPS 140-3 cryptographic module validation; environments requiring FIPS 140-3 must explicitly configure and verify a FIPS-validated Node.js/OpenSSL provider at the host runtime level.
 
+## Release integrity and SBOM
+
+Release candidates (`Jenkinsfile.release-check`) and isolated npm stage publications (`Jenkinsfile.npm-publish`) enforce mandatory gates: pinned `main` commit verification, `scripts/release-preflight.mjs --online`, full-history `gitleaks` scanning, `npm run quality:ci`, `npm audit --audit-level=high`, clean consumer tarball verification (`scripts/verify-packed-consumer.mjs`), SHA-256 checksums (`.artifacts/sha256.txt`), and CycloneDX SBOM generation (`.artifacts/sbom.cdx.json`). Self-hosted Jenkins does not emit npm OIDC `--provenance` attestations (which require GitHub Actions or GitLab CI OIDC); npm 2FA approval remains mandatory before public release.
+
 ## Threat model
 
 The protected assets are the confidentiality and integrity of transformed data and application-held encryption keys. The attacker may control or tamper with stored ciphertext, frames, network transport, or metadata; they are **not** assumed to know the 32-byte key or to execute arbitrary code inside the application process.
