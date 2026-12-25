@@ -103,13 +103,14 @@ pipeline {
             mkdir -p .artifacts
             npm pack --ignore-scripts --pack-destination .artifacts
             test -f .artifacts/${RELEASE_ARCHIVE}
+            npm sbom --sbom-format=cyclonedx --omit=dev > .artifacts/sbom.cdx.json
             npm exec -- node scripts/verify-packed-consumer.mjs
           '
           sha256sum ".artifacts/${RELEASE_ARCHIVE}" > .artifacts/sha256.txt
           sha256sum -c .artifacts/sha256.txt
           tar -tzf .artifacts/${RELEASE_ARCHIVE} > .artifacts/contents.txt
         '''
-        archiveArtifacts artifacts: '.artifacts/*.tgz,.artifacts/sha256.txt,.artifacts/contents.txt', fingerprint: true
+        archiveArtifacts artifacts: '.artifacts/*.tgz,.artifacts/sha256.txt,.artifacts/contents.txt,.artifacts/sbom.cdx.json', fingerprint: true
       }
     }
 
