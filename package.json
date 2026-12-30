@@ -35,10 +35,6 @@
     "prepublishOnly": "npm test",
     "release:preflight": "node scripts/release-preflight.mjs",
     "test:dual-package": "node scripts/verify-dual-package.mjs",
-    "lint:ci": "node scripts/lint-ci.mjs",
-    "typecheck:ci": "tsc -p tsconfig.ci-types.json --noEmit",
-    "test:vitest": "vitest run",
-    "coverage:vitest": "vitest run --coverage",
     "test:examples": "node examples/encryption-rollout.mjs",
     "report:bundle-size": "node scripts/report-bundle-size.mjs",
     "typecheck:types": "tsc -p tsconfig.types.json --noEmit"
@@ -70,7 +66,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "koffi": "3.4.0",
+    "koffi": "3.6.0",
     "msgpackr": "^2.1.4",
     "piscina": "^5.4.0",
     "zod": "^4.6.7"
@@ -175,7 +171,8 @@
     "CHANGELOG.md"
   ],
   "allowScripts": {
-    "msgpackr-extract@3.0.7": true
+    "msgpackr-extract@3.0.7": true,
+    "koffi": false
   },
   "repository": {
     "type": "git",
