@@ -146,21 +146,57 @@ function deriveKey(options: EncryptionFormatOptions, header: ParsedHeader): Buff
   return Buffer.from(hkdfSync('sha256', options.key, header.salt, envelopeInfo, 32));
 }
 
-function nonceFor(sequence: bigint): Buffer {
+function createAadScratch(authenticatedHeader: Buffer): Buffer {
+  const aad = Buffer.allocUnsafe(authenticatedHeader.length + FRAME_HEADER_LENGTH);
+  authenticatedHeader.copy(aad, 0);
+  return aad;
+}
+
+function writeSequenceNonce(nonce: Buffer, sequence: bigint): void {
   if (sequence < 0n || sequence > 0xffff_ffff_ffff_ffffn) {
     throw new Error('[PipeX] Encryption frame sequence exhausted');
   }
-  const nonce = Buffer.alloc(12);
+  nonce.writeUInt32BE(0, 0);
   nonce.writeBigUInt64BE(sequence, 4);
-  return nonce;
 }
 
-function buildFrameHeader(type: number, sequence: bigint, ciphertextBytes: number): Buffer {
-  const header = Buffer.alloc(FRAME_HEADER_LENGTH);
-  header.writeUInt8(type, 0);
-  header.writeBigUInt64BE(sequence, 1);
-  header.writeUInt32BE(ciphertextBytes, 9);
-  return header;
+function writeFrameHeader(
+  target: Buffer,
+  offset: number,
+  type: number,
+  sequence: bigint,
+  ciphertextBytes: number,
+): void {
+  target.writeUInt8(type, offset);
+  target.writeBigUInt64BE(sequence, offset + 1);
+  target.writeUInt32BE(ciphertextBytes, offset + 9);
+}
+
+function encryptFrameInto(
+  target: Buffer,
+  targetOffset: number,
+  plaintext: Buffer,
+  type: number,
+  sequence: bigint,
+  algorithm: EncryptionAlgorithm,
+  key: Buffer,
+  aad: Buffer,
+  aadFrameHeaderOffset: number,
+  nonce: Buffer,
+): number {
+  writeFrameHeader(target, targetOffset, type, sequence, plaintext.length);
+  target.copy(aad, aadFrameHeaderOffset, targetOffset, targetOffset + FRAME_HEADER_LENGTH);
+  writeSequenceNonce(nonce, sequence);
+  const cipher = createCipheriv(algorithm, key, nonce, { authTagLength: TAG_LENGTH } as any) as CipherGCM;
+  cipher.setAAD(aad);
+  const updated = cipher.update(plaintext);
+  const final = cipher.final();
+  const bodyOffset = targetOffset + FRAME_HEADER_LENGTH;
+  updated.copy(target, bodyOffset);
+  if (final.length > 0) final.copy(target, bodyOffset + updated.length);
+  const ciphertextBytes = updated.length + final.length;
+  cipher.getAuthTag().copy(target, bodyOffset + ciphertextBytes);
+  return FRAME_OVERHEAD + ciphertextBytes;
 }
 
 function encryptFrame(
@@ -169,18 +205,13 @@ function encryptFrame(
   sequence: bigint,
   algorithm: EncryptionAlgorithm,
   key: Buffer,
-  globalHeader: Buffer,
+  aad: Buffer,
+  aadFrameHeaderOffset: number,
+  nonce: Buffer,
 ): Buffer {
-  const frameHeader = buildFrameHeader(type, sequence, plaintext.length);
-  const nonce = nonceFor(sequence);
-  try {
-    const cipher = createCipheriv(algorithm, key, nonce, { authTagLength: TAG_LENGTH } as any) as CipherGCM;
-    cipher.setAAD(Buffer.concat([globalHeader, frameHeader]));
-    const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
-    return Buffer.concat([frameHeader, ciphertext, cipher.getAuthTag()], FRAME_OVERHEAD + ciphertext.length);
-  } finally {
-    nonce.fill(0);
-  }
+  const frame = Buffer.allocUnsafe(FRAME_OVERHEAD + plaintext.length);
+  encryptFrameInto(frame, 0, plaintext, type, sequence, algorithm, key, aad, aadFrameHeaderOffset, nonce);
+  return frame;
 }
 
 function decryptFrame(
@@ -190,12 +221,15 @@ function decryptFrame(
   sequence: bigint,
   algorithm: EncryptionAlgorithm,
   key: Buffer,
-  globalHeader: Buffer,
+  aad: Buffer,
+  aadFrameHeaderOffset: number,
+  nonce: Buffer,
 ): Buffer {
-  const nonce = nonceFor(sequence);
-  const decipher = createDecipheriv(algorithm, key, nonce, { authTagLength: TAG_LENGTH } as any) as DecipherGCM;
-  decipher.setAAD(Buffer.concat([globalHeader, frameHeader]));
   if (tag.length !== TAG_LENGTH) throw new AuthenticationError();
+  frameHeader.copy(aad, aadFrameHeaderOffset);
+  writeSequenceNonce(nonce, sequence);
+  const decipher = createDecipheriv(algorithm, key, nonce, { authTagLength: TAG_LENGTH } as any) as DecipherGCM;
+  decipher.setAAD(aad);
   decipher.setAuthTag(tag);
   const pending = decipher.update(ciphertext);
   try {
@@ -204,8 +238,6 @@ function decryptFrame(
   } catch {
     pending.fill(0);
     throw new AuthenticationError();
-  } finally {
-    nonce.fill(0);
   }
 }
 
@@ -239,16 +271,48 @@ export function encryptBuffer(data: Buffer, options: EncryptionFormatOptions, co
   const parsed = parseHeader(header, limits);
   const derivedKey = deriveKey(options, parsed);
   const authenticatedHeader = bindAssociatedData(header, options.associatedDataBinding);
-  const frames: Buffer[] = [header];
+  const aad = createAadScratch(authenticatedHeader);
+  const aadFrameHeaderOffset = authenticatedHeader.length;
+  const nonce = Buffer.alloc(12);
+  const output = Buffer.allocUnsafe(outputLength);
+  header.copy(output, 0);
+  let outputOffset = GLOBAL_HEADER_LENGTH;
   let sequence = 0n;
   try {
     for (let offset = 0; offset < data.length; offset += frameSizeBytes) {
-      frames.push(encryptFrame(data.subarray(offset, Math.min(data.length, offset + frameSizeBytes)), DATA_FRAME, sequence++, options.algorithm, derivedKey, authenticatedHeader));
+      outputOffset += encryptFrameInto(
+        output,
+        outputOffset,
+        data.subarray(offset, Math.min(data.length, offset + frameSizeBytes)),
+        DATA_FRAME,
+        sequence++,
+        options.algorithm,
+        derivedKey,
+        aad,
+        aadFrameHeaderOffset,
+        nonce,
+      );
     }
-    frames.push(encryptFrame(Buffer.alloc(0), FINAL_FRAME, sequence, options.algorithm, derivedKey, authenticatedHeader));
-    return Buffer.concat(frames, outputLength);
+    encryptFrameInto(
+      output,
+      outputOffset,
+      Buffer.alloc(0),
+      FINAL_FRAME,
+      sequence,
+      options.algorithm,
+      derivedKey,
+      aad,
+      aadFrameHeaderOffset,
+      nonce,
+    );
+    return output;
+  } catch (error) {
+    output.fill(0);
+    throw error;
   } finally {
     derivedKey.fill(0);
+    nonce.fill(0);
+    aad.fill(0);
   }
 }
 
@@ -266,6 +330,9 @@ export function decryptBuffer(data: Buffer, options: EncryptionFormatOptions, co
   const header = parseHeader(data.subarray(0, GLOBAL_HEADER_LENGTH), limits);
   const derivedKey = deriveKey(options, header);
   const authenticatedHeader = bindAssociatedData(header.bytes, options.associatedDataBinding);
+  const aad = createAadScratch(authenticatedHeader);
+  const aadFrameHeaderOffset = authenticatedHeader.length;
+  const nonce = Buffer.alloc(12);
   const plaintext: Buffer[] = [];
   let plaintextBytes = 0;
   let position = GLOBAL_HEADER_LENGTH;
@@ -293,7 +360,7 @@ export function decryptBuffer(data: Buffer, options: EncryptionFormatOptions, co
       position += ciphertextBytes;
       const tag = data.subarray(position, position + TAG_LENGTH);
       position += TAG_LENGTH;
-      const restored = decryptFrame(ciphertext, tag, frameHeader, sequence, header.algorithm, derivedKey, authenticatedHeader);
+      const restored = decryptFrame(ciphertext, tag, frameHeader, sequence, header.algorithm, derivedKey, aad, aadFrameHeaderOffset, nonce);
       if (type === FINAL_FRAME) {
         restored.fill(0);
         finalSeen = true;
@@ -305,6 +372,8 @@ export function decryptBuffer(data: Buffer, options: EncryptionFormatOptions, co
       expectedSequence++;
     }
     if (!finalSeen) throw new Error('[PipeX] Decryption failed: missing authenticated final frame');
+    if (plaintext.length === 0) return Buffer.alloc(0);
+    if (plaintext.length === 1) return plaintext[0]!;
     const result = Buffer.concat(plaintext, plaintextBytes);
     for (const chunk of plaintext) chunk.fill(0);
     return result;
@@ -313,6 +382,8 @@ export function decryptBuffer(data: Buffer, options: EncryptionFormatOptions, co
     throw error;
   } finally {
     derivedKey.fill(0);
+    nonce.fill(0);
+    aad.fill(0);
   }
 }
 
@@ -323,13 +394,16 @@ export function createEncryptionStream(options: EncryptionFormatOptions, context
   const parsed = parseHeader(header, limits);
   const derivedKey = deriveKey(options, parsed);
   const authenticatedHeader = bindAssociatedData(header, options.associatedDataBinding);
-  let pending = Buffer.alloc(frameSizeBytes);
+  const aad = createAadScratch(authenticatedHeader);
+  const aadFrameHeaderOffset = authenticatedHeader.length;
+  const nonce = Buffer.alloc(12);
+  const pending = Buffer.alloc(frameSizeBytes);
   let pendingBytes = 0;
   let inputBytes = 0;
   let dataFrames = 0;
   let sequence = 0n;
   let headerSent = false;
-  const cleanup = () => { pending.fill(0); derivedKey.fill(0); };
+  const cleanup = () => { pending.fill(0); derivedKey.fill(0); nonce.fill(0); aad.fill(0); };
 
   return new Transform({
     transform(chunk: Buffer, _encoding: BufferEncoding, callback: TransformCallback) {
@@ -351,8 +425,7 @@ export function createEncryptionStream(options: EncryptionFormatOptions, context
           offset += copied;
           if (pendingBytes === frameSizeBytes) {
             if (++dataFrames > limits.maxFrames) throw new Error(`[PipeX] Encryption frame count exceeds ${limits.maxFrames}`);
-            this.push(encryptFrame(pending, DATA_FRAME, sequence++, options.algorithm, derivedKey, authenticatedHeader));
-            pending.fill(0);
+            this.push(encryptFrame(pending, DATA_FRAME, sequence++, options.algorithm, derivedKey, aad, aadFrameHeaderOffset, nonce));
             pendingBytes = 0;
           }
         }
@@ -367,9 +440,9 @@ export function createEncryptionStream(options: EncryptionFormatOptions, context
         if (!headerSent) { this.push(header); headerSent = true; }
         if (pendingBytes > 0) {
           if (++dataFrames > limits.maxFrames) throw new Error(`[PipeX] Encryption frame count exceeds ${limits.maxFrames}`);
-          this.push(encryptFrame(pending.subarray(0, pendingBytes), DATA_FRAME, sequence++, options.algorithm, derivedKey, authenticatedHeader));
+          this.push(encryptFrame(pending.subarray(0, pendingBytes), DATA_FRAME, sequence++, options.algorithm, derivedKey, aad, aadFrameHeaderOffset, nonce));
         }
-        this.push(encryptFrame(Buffer.alloc(0), FINAL_FRAME, sequence, options.algorithm, derivedKey, authenticatedHeader));
+        this.push(encryptFrame(Buffer.alloc(0), FINAL_FRAME, sequence, options.algorithm, derivedKey, aad, aadFrameHeaderOffset, nonce));
         cleanup();
         callback();
       } catch (error) {
@@ -388,21 +461,26 @@ export function createDecryptionStream(options: EncryptionFormatOptions, context
   let totalInput = 0;
   let totalOutput = 0;
   const globalHeader = Buffer.alloc(GLOBAL_HEADER_LENGTH);
-  let authenticatedHeader: Buffer = globalHeader;
+  let aad: Buffer | undefined;
+  let aadFrameHeaderOffset = 0;
   let globalHeaderBytes = 0;
   let parsedHeader: ParsedHeader | undefined;
   let derivedKey: Buffer | undefined;
   const frameHeader = Buffer.alloc(FRAME_HEADER_LENGTH);
   let frameHeaderBytes = 0;
-  let frameBody: Buffer | undefined;
+  let frameBodyBuffer: Buffer | undefined;
+  let frameBodyTarget = 0;
   let frameBodyBytes = 0;
+  const nonce = Buffer.alloc(12);
   let expectedSequence = 0n;
   let dataFrames = 0;
   let finalSeen = false;
   let legacyChunks: Buffer[] = [];
   const cleanup = () => {
     derivedKey?.fill(0);
-    frameBody?.fill(0);
+    frameBodyBuffer?.fill(0);
+    aad?.fill(0);
+    nonce.fill(0);
     globalHeader.fill(0);
     frameHeader.fill(0);
     legacyChunks = [];
@@ -420,7 +498,10 @@ export function createDecryptionStream(options: EncryptionFormatOptions, context
         if (globalHeaderBytes === GLOBAL_HEADER_LENGTH) {
           parsedHeader = parseHeader(globalHeader, limits);
           derivedKey = deriveKey(options, parsedHeader);
-          authenticatedHeader = bindAssociatedData(globalHeader, options.associatedDataBinding);
+          const authenticatedHeader = bindAssociatedData(globalHeader, options.associatedDataBinding);
+          aad = createAadScratch(authenticatedHeader);
+          aadFrameHeaderOffset = authenticatedHeader.length;
+          frameBodyBuffer = Buffer.alloc(parsedHeader.frameSizeBytes + TAG_LENGTH);
         }
         continue;
       }
@@ -441,18 +522,28 @@ export function createDecryptionStream(options: EncryptionFormatOptions, context
         if (type === DATA_FRAME && ciphertextBytes > limits.maxOutputBytes - totalOutput) {
           throw new Error(`[PipeX] Decryption output exceeds ${limits.maxOutputBytes} bytes`);
         }
-        frameBody = Buffer.alloc(ciphertextBytes + TAG_LENGTH);
+        frameBodyTarget = ciphertextBytes + TAG_LENGTH;
         frameBodyBytes = 0;
       }
-      const copied = Math.min(frameBody!.length - frameBodyBytes, input.length - offset);
-      input.copy(frameBody!, frameBodyBytes, offset, offset + copied);
+      const copied = Math.min(frameBodyTarget - frameBodyBytes, input.length - offset);
+      input.copy(frameBodyBuffer!, frameBodyBytes, offset, offset + copied);
       frameBodyBytes += copied;
       offset += copied;
-      if (frameBodyBytes < frameBody!.length) continue;
+      if (frameBodyBytes < frameBodyTarget) continue;
       const type = frameHeader.readUInt8(0);
       const sequence = frameHeader.readBigUInt64BE(1);
       const ciphertextBytes = frameHeader.readUInt32BE(9);
-      const restored = decryptFrame(frameBody!.subarray(0, ciphertextBytes), frameBody!.subarray(ciphertextBytes), frameHeader, sequence, parsedHeader.algorithm, derivedKey!, authenticatedHeader);
+      const restored = decryptFrame(
+        frameBodyBuffer!.subarray(0, ciphertextBytes),
+        frameBodyBuffer!.subarray(ciphertextBytes, frameBodyTarget),
+        frameHeader,
+        sequence,
+        parsedHeader.algorithm,
+        derivedKey!,
+        aad!,
+        aadFrameHeaderOffset,
+        nonce,
+      );
       if (type === FINAL_FRAME) {
         restored.fill(0);
         finalSeen = true;
@@ -462,10 +553,8 @@ export function createDecryptionStream(options: EncryptionFormatOptions, context
         stream.push(restored);
       }
       expectedSequence++;
-      frameBody!.fill(0);
-      frameBody = undefined;
+      frameBodyTarget = 0;
       frameBodyBytes = 0;
-      frameHeader.fill(0);
       frameHeaderBytes = 0;
     }
   };
@@ -497,7 +586,7 @@ export function createDecryptionStream(options: EncryptionFormatOptions, context
           cleanup();
           return callback();
         }
-        if (format !== 'framed' || !parsedHeader || frameHeaderBytes !== 0 || frameBody) throw new Error('[PipeX] Decryption failed: incomplete encrypted stream');
+        if (format !== 'framed' || !parsedHeader || frameHeaderBytes !== 0 || frameBodyTarget !== 0) throw new Error('[PipeX] Decryption failed: incomplete encrypted stream');
         if (!finalSeen) throw new Error('[PipeX] Decryption failed: missing authenticated final frame');
         cleanup();
         callback();

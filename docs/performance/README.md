@@ -14,6 +14,11 @@ const limited = new DataEngine({
 
 These are example limits, not all defaults. See [resource-limit details](../guides/production.md#resource-limits).
 
+## Framed encryption and engine overhead
+
+- **Framed AEAD buffer handling:** `EncryptionPlugin` and `PostQuantumEncryptionPlugin` reuse per-operation `nonce`, `aad`, and stream `frameBodyBuffer` scratch buffers instead of allocating them per 64 KiB frame. Buffer encryption pre-allocates the exact output buffer size and single-frame decryption returns the verified buffer directly; temporary cryptographic buffers are zeroed on completion, error, or cancellation.
+- **Engine dispatch:** `DataEngine` caches its frozen `pipeline` view when plugins are registered with `use()` and short-circuits event emission when an event (such as `progress`) has no active listeners.
+
 ## Local worker pools
 
 `WorkerPoolPlugin` runs only caller-owned module exports in local Piscina worker

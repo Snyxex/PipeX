@@ -12,7 +12,6 @@ What changed, why, and which issue does this address?
 - [ ] `npm ci --ignore-scripts --no-audit --no-fund`
 - [ ] `npm run typecheck` and `npm run build`
 - [ ] `npm run quality:ci`
-- [ ] `npm run lint:ci` and `npm run typecheck:ci` (where available)
 - [ ] `npm run test:examples` for affected examples
 - [ ] `node scripts/validate-ai-skills.mjs` for AI skill edits
 - [ ] Tested on Node.js versions/OS noted below (do not claim untested targets)

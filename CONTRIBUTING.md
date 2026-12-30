@@ -13,8 +13,6 @@ npm ci --ignore-scripts --no-audit --no-fund
 npm run typecheck
 npm run build
 npm run quality:ci
-npm run lint:ci
-npm run typecheck:ci
 npm run test:examples
 ```
 

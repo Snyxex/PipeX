@@ -112,7 +112,7 @@ The reader must supply exactly the bytes used by the writer for authentication t
 
 ## Memory, key lifetimes, and runtime limitations
 
-- **Best-effort zeroing:** PipeX zeroes internal temporary cryptographic buffers (`derivedKey`, `nonce`, `frameBody`, `pending`, KMS plaintext data keys, and PQ shared-secret buffers) via `.fill(0)` on completion, error, or abort.
+- **Best-effort zeroing:** PipeX zeroes internal temporary cryptographic buffers (`derivedKey`, `nonce`, `aad`, `frameBodyBuffer`, `pending`, KMS plaintext data keys, PQ shared-secret buffers, and partial `output` buffers on encryption failure) via `.fill(0)` on completion, error, or abort.
 - **Caller-owned buffers:** Master keys passed to `EncryptionPlugin` and input/output `Buffer` values returned to the caller remain live until the caller zeroes or releases them.
 - **JavaScript / V8 runtime limits:** Node.js/V8 garbage collection may relocate or copy `Buffer`/`TypedArray` backing stores, and small pooled allocations or core/heap dumps can retain key or plaintext fragments. Disable core dumps in production (`ulimit -c 0`), restrict heap-snapshot signals, and never log raw buffers or `KmsEncryptionPlugin` provider errors.
 
