@@ -8,6 +8,7 @@ import {
   createEncryptionStream,
   decryptBuffer,
   encryptBuffer,
+  type EncryptionFormatOptions,
 } from './encryptionFormat.js';
 
 export type { EncryptionAlgorithm } from './encryptionFormat.js';
@@ -45,6 +46,7 @@ export class EncryptionPlugin extends BasePlugin {
   public readonly name = 'encryption';
   public readonly version = '4.0.0';
   readonly #associatedDataBinding?: Buffer;
+  readonly #formatOpts: EncryptionFormatOptions;
 
   constructor(protected override options: EncryptionOptions) {
     super(options);
@@ -60,23 +62,20 @@ export class EncryptionPlugin extends BasePlugin {
       throw new EncryptionError('[PipeX] Invalid legacy decryption setting');
     }
     this.#associatedDataBinding = digestAssociatedData(options.associatedData);
-  }
-
-  #formatOptions() {
-    return { ...this.options, associatedDataBinding: this.#associatedDataBinding };
+    this.#formatOpts = Object.freeze({ ...options, associatedDataBinding: this.#associatedDataBinding });
   }
 
   public override async process(data: Buffer, context: ProcessorContext): Promise<Buffer> {
-    return encryptBuffer(data, this.#formatOptions(), context);
+    return encryptBuffer(data, this.#formatOpts, context);
   }
 
   public override async reverse(data: Buffer, context: ProcessorContext): Promise<Buffer> {
-    return decryptBuffer(data, this.#formatOptions(), context);
+    return decryptBuffer(data, this.#formatOpts, context);
   }
 
   public createStream(mode: 'compress' | 'decompress', context?: StreamPluginContext): Transform {
     return mode === 'compress'
-      ? createEncryptionStream(this.#formatOptions(), context)
-      : createDecryptionStream(this.#formatOptions(), context);
+      ? createEncryptionStream(this.#formatOpts, context)
+      : createDecryptionStream(this.#formatOpts, context);
   }
 }

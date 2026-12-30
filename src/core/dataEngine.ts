@@ -105,6 +105,7 @@ export class DataEngine extends EventEmitter {
   // Plugins are readonly from outside; controllers access via #plugins
   readonly #plugins: ProcessorPlugin[] = [];
   #pluginView: readonly ProcessorPlugin[] = Object.freeze([]);
+  #pipelineView: readonly string[] = Object.freeze([]);
   #schema?: z.ZodType<any>;
   #registry?: SchemaRegistry;
   #logger?: Logger;
@@ -322,6 +323,7 @@ export class DataEngine extends EventEmitter {
     if (this.#plugins.length >= 256) throw new Error('[PipeX] Maximum plugin count exceeded');
     this.#plugins.push(plugin);
     this.#pluginView = Object.freeze([...this.#plugins]);
+    this.#pipelineView = Object.freeze(this.#plugins.map(p => `${p.name}@${p.version}`));
     return this;
   }
 
@@ -335,7 +337,7 @@ export class DataEngine extends EventEmitter {
 
   /** Human-readable plugin identifiers in execution order. */
   get pipeline(): readonly string[] {
-    return Object.freeze(this.#pluginView.map(plugin => `${plugin.name}@${plugin.version}`));
+    return this.#pipelineView;
   }
 
   /** Runtime-validated capabilities in pipeline order. */
@@ -461,6 +463,7 @@ export class DataEngine extends EventEmitter {
     event: K,
     ...args: PipeXEventMap[K]
   ): boolean {
+    if (this.listenerCount(event) === 0) return false;
     const listeners = this.rawListeners(event);
     for (const listener of listeners) observe(() => Reflect.apply(listener, this, args));
     return listeners.length > 0;
