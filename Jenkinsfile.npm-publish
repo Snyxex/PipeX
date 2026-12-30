@@ -131,10 +131,13 @@ pipeline {
             set +x
             set -eu
             umask 077
+            CLEAN_TOKEN="$(printf '%s' "$NPM_TOKEN" | tr -d '[:space:]')"
+            unset NPM_TOKEN
+            test -n "$CLEAN_TOKEN"
             CONFIG="$(mktemp)"
             trap 'rm -f "$CONFIG"' EXIT HUP INT TERM
-            printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$CONFIG"
-            unset NPM_TOKEN
+            printf '//registry.npmjs.org/:_authToken=%s\n' "$CLEAN_TOKEN" > "$CONFIG"
+            unset CLEAN_TOKEN
             export NPM_CONFIG_USERCONFIG="$CONFIG"
             sha256sum -c .artifacts/sha256.txt
             # Stage-only token: no direct publication and no 2FA bypass.
