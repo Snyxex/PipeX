@@ -4,9 +4,11 @@ Changes are documented here for users and downstream maintainers. Versioned rele
 
 ## Unreleased
 
+## 1.1.3
+
 - Reduced per-frame allocations and buffer copies in framed AEAD encryption/decryption (`encryptBuffer`, `decryptBuffer`, `createEncryptionStream`, `createDecryptionStream`), cached `DataEngine.pipeline`, and added a zero-listener fast-path in `DataEngine.emit()`.
 - Updated dependencies (`koffi` 3.6.0, `msgpackr` 2.1.6, `@types/node` 26.6.12, `tsdown` 0.23.13, `typescript` 7.1.2) and explicitly denied `koffi` install scripts in `allowScripts`.
-- Removed orphaned `package.json` scripts (`lint:ci`, `typecheck:ci`, `test:vitest`, `coverage:vitest`) and aligned `CONTRIBUTING.md`, PR template, and documentation references with PipeX `1.1.2`.
+- Removed orphaned `package.json` scripts (`lint:ci`, `typecheck:ci`, `test:vitest`, `coverage:vitest`) and aligned `CONTRIBUTING.md`, PR template, and documentation references.
 
 ## 1.1.2
 
